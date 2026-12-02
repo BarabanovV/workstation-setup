@@ -2,7 +2,9 @@
 
 ## About
 
-**Clock update:** Verified on Windows with a Xiaomi Mi A3 on 3 December 2026. **Full Windows setup:** Unreleased.
+**Windows setup status:** Released · **Release date:** 3 December 2026 · **Reference device:** Xiaomi Mi A3 connected by USB.
+
+The Windows panel runs on three pages: home, calendar and processes. The home page combines the four-tube clock, media player, Skydimo controls, application shortcuts and system metrics. This release includes the clock patch below for an existing Windows installation.
 
 This update adds a blinking colon to the existing four-tube clock on the PhoneBox home page. The two upper lamps light together for one second and go dark for one second. The lower lens stays dark. With reduced motion enabled, the colon stays lit. A separate canvas lets the browser animate the separator while the digits keep their existing minute timer. [Ubuntu clock implementation](https://github.com/BarabanovV/workstation-setup/blob/main/phonebox/linux/widgets/nixie-clock.html) · [Ubuntu setup](https://github.com/BarabanovV/workstation-setup/blob/main/phonebox/linux/README.md)
 
@@ -49,6 +51,6 @@ Set-Clipboard -Value ([IO.File]::ReadAllText("$PWD/clock.before.html"))
 
 If the widget has since been edited, copy its current HTML into a fresh working directory as `clock.html` using the same UTF-8 and LF conventions above. Copy the patch there and run `git apply --no-index --reverse --check clock-blink.patch`. If the check succeeds, run `git apply --no-index --reverse clock-blink.patch` and paste that file back. Check that the two upper lamps remain steadily lit.
 
-## Full Windows setup
+## Reproducing the setup on another PC
 
-The full layout has a separate verification checklist. Record the Windows build, agent and Android app versions, page sources and restore commands. Verify microphone state from both the phone and Windows Sound settings. Test appending the pages to an existing layout and removing them again, including its shortcut bindings. [How the two agents share one phone](../README.md)
+Installation on a second PC is untested. To check a new installation, record the Windows build, agent and Android app versions, page sources and restore commands. Verify microphone state from both the phone and Windows Sound settings. Test appending the pages to an existing layout and removing them again, including its shortcut bindings. [How the two agents share one phone](../README.md)
