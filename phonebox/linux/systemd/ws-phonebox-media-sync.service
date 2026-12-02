@@ -1,0 +1,12 @@
+[Unit]
+Description=Publish Spotify and YouTube media cards to PhoneBox
+After=phonebox.service
+PartOf=phonebox.service
+
+[Service]
+ExecStart=/usr/bin/python3 %h/.local/share/workstation-setup/phonebox/bin/media_bridge.py watch
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=phonebox.service

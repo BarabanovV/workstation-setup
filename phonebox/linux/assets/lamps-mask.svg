@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="852" height="426" viewBox="0 0 852 426">
+  <defs><filter id="soft" x="-15%" y="-15%" width="130%" height="130%"><feGaussianBlur stdDeviation="4"/></filter></defs>
+  <g fill="white" filter="url(#soft)">
+    <path id="lamp" d="M89 310 L91 89 Q92 48 156 35 L166 30 L168 10 Q171 5 175 10 L178 32 Q244 46 247 82 L247 307 Z"/>
+    <use href="#lamp" x="155"/>
+    <use href="#lamp" x="354"/>
+    <use href="#lamp" x="509"/>
+    <path d="M397 297 L400 151 Q423 141 451 152 L454 297 Z"/>
+    <path d="M8 316 L38 288 Q43 283 59 283 L793 283 Q804 282 812 290 L842 314 L841 391 Q840 400 823 400 L813 407 L38 407 L28 401 Q10 401 10 392 Z"/>
+  </g>
+</svg>

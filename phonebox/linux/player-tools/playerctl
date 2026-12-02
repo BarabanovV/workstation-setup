@@ -1,0 +1,3 @@
+#!/bin/sh
+# Prefer Spotify when Chrome and Spotify both expose MPRIS sessions.
+exec /usr/bin/playerctl --player=spotify,%any "$@"

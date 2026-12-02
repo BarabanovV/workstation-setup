@@ -1,0 +1,208 @@
+<style>
+  * { box-sizing:border-box; }
+  html,body { width:100%; height:100%; margin:0; }
+  body { font-family:"Roboto",system-ui,sans-serif; color:#eed6b9; }
+  .calendar {
+    height:100%; display:grid; grid-template-columns:minmax(0,36%) minmax(0,1fr);
+    overflow:hidden;
+    background:transparent;
+  }
+  button { font:inherit; cursor:pointer; touch-action:manipulation; -webkit-tap-highlight-color:transparent; }
+  button:focus-visible { outline:2px solid #f8b773; outline-offset:-3px; }
+  .today {
+    min-width:0; position:relative; display:flex; flex-direction:column; justify-content:center;
+    align-items:center; gap:clamp(3px,1.6vh,10px); padding:0; background:transparent; border:0; color:inherit;
+  }
+  .today::after { content:""; position:absolute; right:0; top:7%; bottom:7%; width:1px; background:linear-gradient(transparent,#66503c 25%,#524233 75%,transparent); }
+  .today:active .lamps { filter:brightness(1.08); }
+  .week,#weekday,#year,h1 { font-family:"Roboto Condensed","sans-serif-condensed",sans-serif; }
+  .lamps { position:relative; width:98%; aspect-ratio:2/1; max-height:58vh; }
+  .lamps img { mask: url("asset:lamps-mask.svg") center / contain no-repeat; }
+  .lamps img,.lamps canvas { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; }
+  #weekday { font-weight:500; letter-spacing:.015em; font-size:clamp(14px,2.55vw,25px); color:#dfcdb9; }
+  main { min-width:0; padding:clamp(8px,3.4vh,20px) clamp(12px,2.8vw,30px); display:grid; grid-template-rows:auto auto minmax(0,1fr); }
+  header { display:flex; align-items:center; justify-content:space-between; gap:4px; }
+  h1 { display:flex; align-items:baseline; gap:.35em; margin:0; color:#f3e5d2; font-size:clamp(20px,4.1vw,40px); font-weight:400; letter-spacing:-.025em; line-height:1.12; }
+  #year { font-size:.55em; letter-spacing:.035em; font-weight:400; color:#c9b7a2; }
+  .nav { display:flex; align-items:center; gap:4px; }
+  .nav button { display:grid; place-items:center; padding:0; width:clamp(35px,5.8vw,49px); height:clamp(34px,13vh,45px); color:#f4c793; background:transparent; border:none; }
+  .nav button:active { border-radius:9px; background:#593620; }
+  .nav svg { width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; }
+  .week,#days { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); text-align:center; }
+  .week { padding:clamp(4px,1.6vh,8px) 0; font-size:clamp(9px,1.6vw,15px); font-weight:500; letter-spacing:.1em; color:#baa38c; }
+  .week span:nth-last-child(-n+2) { color:#e6a16a; }
+  #days { grid-auto-rows:minmax(0,1fr); }
+  .date { display:grid; place-items:center; min-height:0; border-top:1px solid #92704b32; color:#f3e5d2; }
+  .date span { display:grid; place-items:center; width:min(100%,6.1vw); height:min(100%,11.5vh); }
+  .date svg { display:block; height:clamp(14px,6.7vh,27px); width:auto; overflow:visible;
+    fill:none; stroke:currentColor; stroke-linecap:round; stroke-linejoin:round; stroke-width:4; }
+  .weekend { color:#f4bf89; }
+  .outside { color:#ae9881; }
+  .current span { border-radius:9px; background:radial-gradient(ellipse,#69472dcc,#3c3024aa); border:1px solid #946e42; box-shadow:0 0 7px #d7722014; }
+  .current svg { color:#ffcf93; filter:drop-shadow(0 0 2px #ff7b27); }
+</style>
+<div class="calendar" lang="ru">
+  <button type="button" class="today" aria-label="Вернуться к текущему месяцу">
+    <span class="lamps" aria-hidden="true"><img src="asset:lamps.webp" alt=""><canvas></canvas></span>
+    <span id="weekday"></span>
+  </button>
+  <main>
+    <header><h1 aria-live="polite"><span id="month"></span><span id="year"></span></h1>
+      <div class="nav">
+        <button type="button" id="prev" aria-label="Предыдущий месяц"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m12 4-6 6 6 6"/></svg></button>
+        <button type="button" id="next" aria-label="Следующий месяц"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="m8 4 6 6-6 6"/></svg></button>
+      </div>
+    </header>
+    <div class="week"><span>ПН</span><span>ВТ</span><span>СР</span><span>ЧТ</span><span>ПТ</span><span>СБ</span><span>ВС</span></div>
+    <div id="days"></div>
+  </main>
+</div>
+<script>
+  const el = id => document.getElementById(id);
+  const monthName = new Intl.DateTimeFormat('ru-RU', {month:'long'});
+  const dayName = new Intl.DateTimeFormat('ru-RU', {weekday:'long'});
+  const capitalize = s => s[0].toLocaleUpperCase('ru') + s.slice(1);
+  const startOfMonth = date => new Date(date.getFullYear(), date.getMonth(), 1, 12);
+  let today = new Date();
+  let shown = startOfMonth(today);
+  const cathodePaths = [
+    'M20 3 C8 3 3 17 3 35 C3 54 8 67 20 67 C32 67 37 54 37 35 C37 17 32 3 20 3 Z',
+    'M9 17 Q15 12 22 4 L22 66',
+    'M4 18 C6 1 31 -2 35 14 C38 26 26 36 17 47 L4 65 L36 65',
+    'M5 10 Q15 3 33 5 L18 31 C29 29 37 35 36 48 C35 68 15 72 4 59',
+    'M29 67 L29 3 L3 46 L38 46',
+    'M34 5 L9 5 L6 30 C18 24 34 28 36 43 C40 65 17 76 4 59',
+    'M30 4 C15 9 4 27 4 47 C4 72 34 74 36 50 C38 26 14 23 5 40',
+    'M3 6 L37 6 C29 20 18 39 12 66',
+    'M20 34 C-4 23 3 3 20 3 C37 3 43 23 20 34 C-4 47 0 67 20 67 C40 67 44 47 20 34 Z',
+    'M10 66 C26 55 37 37 36 21 C35 -3 4 -3 4 20 C4 40 26 43 35 29',
+  ];
+  const wires = cathodePaths.map(path => new Path2D(path));
+  const face = { width: 1774, height: 887, top: 200, digitWidth: 180, digitHeight: 313,
+    centers: [354, 682, 1098, 1422], colonX: 888, colonY: [323, 403] };
+  function paintDigit(x, y, oldDigit, newDigit, transition) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(face.digitWidth / 40, face.digitHeight / 70);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    const glow = ctx.createRadialGradient(20, 35, 3, 20, 35, 43);
+    glow.addColorStop(0, 'rgba(246,81,4,.13)');
+    glow.addColorStop(1, 'rgba(246,81,4,0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(-24, -9, 88, 88);
+    function stroke(path, color, width) {
+      ctx.strokeStyle = color;
+      ctx.lineWidth = width;
+      ctx.stroke(path);
+    }
+    // Inactive wire silhouettes are visible through the front mesh.
+    for (const wire of wires) stroke(wire, 'rgba(142,96,64,.12)', .45);
+    if (oldDigit !== newDigit && oldDigit !== undefined && transition < 1) {
+      stroke(wires[+oldDigit], 'rgba(255,91,23,' + (.55 * (1 - transition)) + ')', 1.1);
+    }
+    ctx.globalAlpha = oldDigit === newDigit ? 1 : .5 + transition * .5;
+    const wire = wires[+newDigit];
+    stroke(wire, 'rgba(255,69,0,.08)', 9);
+    stroke(wire, 'rgba(255,77,4,.19)', 5.4);
+    stroke(wire, '#ec5410', 2.25);
+    stroke(wire, '#ff9f42', 1.28);
+    stroke(wire, '#ffdf9b', .58);
+    ctx.restore();
+  }
+
+  const canvas = document.querySelector('.lamps canvas');
+  const ctx = canvas.getContext('2d');
+  const housing = document.querySelector('.lamps img');
+  // The photograph contains two unlit lenses. Copy one for the date separator.
+  function drawLowerLens() {
+    if (!housing.naturalWidth) return;
+    const x = face.colonX, y = face.top + face.digitHeight;
+    const sx = housing.naturalWidth / face.width, sy = housing.naturalHeight / face.height;
+    ctx.save();
+    ctx.beginPath();
+    ctx.ellipse(x, y, 19, 16, 0, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.drawImage(housing, (x - 19) * sx, (face.colonY[1] - 16) * sy, 38 * sx, 32 * sy,
+      x - 19, y - 16, 38, 32);
+    ctx.restore();
+  }
+
+  function drawDateLamps() {
+    const w = Math.round(canvas.clientWidth * devicePixelRatio);
+    const h = Math.round(canvas.clientHeight * devicePixelRatio);
+    if (!w || !h) return;
+    if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+    const scale = Math.min(w / face.width, h / face.height);
+    ctx.setTransform(1,0,0,1,0,0);
+    ctx.clearRect(0,0,w,h);
+    ctx.setTransform(scale,0,0,scale,(w-scale*face.width)/2,(h-scale*face.height)/2);
+    const digits = [today.getDate(),today.getMonth()+1].map(n=>String(n).padStart(2,'0')).join('');
+    for(let i=0;i<4;i++) paintDigit(face.centers[i]-face.digitWidth/2,face.top,digits[i],digits[i],1);
+    drawLowerLens();
+    const x=face.colonX, y=face.top+face.digitHeight;
+    const glow=ctx.createRadialGradient(x,y,0,x,y,19);
+    glow.addColorStop(0,'#ffe7bb'); glow.addColorStop(.24,'#ffa756'); glow.addColorStop(1,'rgba(234,88,12,0)');
+    ctx.fillStyle=glow; ctx.fillRect(x-19,y-19,38,38);
+  }
+  housing.addEventListener('load', drawDateLamps);
+  new ResizeObserver(drawDateLamps).observe(canvas);
+  function draw() {
+    drawDateLamps();
+    el('weekday').textContent = capitalize(dayName.format(today));
+    el('month').textContent = capitalize(monthName.format(shown));
+    el('year').textContent = shown.getFullYear();
+    const y = shown.getFullYear(), m = shown.getMonth();
+    const lead = (shown.getDay() + 6) % 7;
+    const length = new Date(y,m+1,0,12).getDate();
+    const count = 7 * Math.ceil((lead + length) / 7);
+    const cells = document.createDocumentFragment();
+    for (let n=0; n<count; n++) {
+      const date = new Date(y,m,n+1-lead,12);
+      const cell = document.createElement('div');
+      cell.className = 'date';
+      if (date.getMonth() !== m) cell.classList.add('outside');
+      else if (n % 7 >= 5) cell.classList.add('weekend');
+      if (date.toDateString() === today.toDateString()) {
+        cell.classList.add('current');
+        cell.setAttribute('aria-current','date');
+      }
+      const numeral = document.createElement('span');
+      const value = String(date.getDate());
+      const width = 44 * value.length;
+      const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.setAttribute('viewBox', '0 0 ' + width + ' 74');
+      svg.style.aspectRatio = width + ' / 74';
+      svg.setAttribute('aria-hidden', 'true');
+      for (let i = 0; i < value.length; i++) {
+        const path = document.createElementNS(svg.namespaceURI, 'path');
+        path.setAttribute('d', cathodePaths[Number(value[i])]);
+        path.setAttribute('transform', 'translate(' + (2 + i * 44) + ' 1)');
+        svg.appendChild(path);
+      }
+      numeral.appendChild(svg);
+      cell.setAttribute('role', 'img');
+      cell.setAttribute('aria-label', date.toLocaleDateString('ru-RU', {day:'numeric', month:'long', year:'numeric'}));
+      cell.appendChild(numeral);
+      cells.appendChild(cell);
+    }
+    el('days').replaceChildren(cells);
+  }
+  function move(delta) {
+    shown = new Date(shown.getFullYear(), shown.getMonth()+delta, 1, 12);
+    draw();
+  }
+  el('prev').onclick = () => move(-1);
+  el('next').onclick = () => move(1);
+  document.querySelector('.today').onclick = () => { today = new Date(); shown = startOfMonth(today); draw(); };
+  function refreshDate() {
+    const now = new Date();
+    if (now.toDateString() === today.toDateString()) return;
+    if (shown.getTime() === startOfMonth(today).getTime()) shown = startOfMonth(now);
+    today = now;
+    draw();
+  }
+  document.addEventListener('visibilitychange', refreshDate);
+  setInterval(refreshDate, 30000);
+  draw();
+</script>

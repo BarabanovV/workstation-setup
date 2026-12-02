@@ -1,0 +1,14 @@
+{
+  "orientation": "landscape",
+  "tabletRows": false,
+  "pageBar": "dots",
+  "pageBarSide": "bottom",
+  "theme": "default",
+  "language": "ru",
+  "openOnConnect": true,
+  "standby": "data",
+  "standbyGraceSec": 30,
+  "keepAwake": false,
+  "idleDimMin": 0,
+  "idleReturnSec": 90
+}

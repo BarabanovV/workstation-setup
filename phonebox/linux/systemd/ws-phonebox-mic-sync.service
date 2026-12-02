@@ -1,0 +1,14 @@
+[Unit]
+Description=Publish GNOME microphone state to PhoneBox
+After=phonebox.service
+PartOf=phonebox.service
+
+[Service]
+Environment=GI_TYPELIB_PATH=/usr/lib/gnome-shell
+Environment=LD_LIBRARY_PATH=/usr/lib/gnome-shell
+ExecStart=/usr/bin/python3 %h/.local/share/workstation-setup/phonebox/bin/mic-sync.py
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=phonebox.service

@@ -1,0 +1,178 @@
+<style>
+  * { box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; margin: 0; }
+  body {
+    display: grid; place-items: center;
+    color: #dfcdb9; font-family: Roboto, system-ui, sans-serif;
+    --count: 9;
+    --key: min(58px, calc((100vw - 100px) / var(--count)));
+    --height: clamp(44px, 62vh, 55px);
+  }
+  .dock, .lights, .modes, .tools, .brand { display: flex; align-items: center; }
+  .dock {
+    max-width: 100%; gap: 6px; padding: 5px;
+    border: 1px solid #564337; border-radius: 14px;
+    background: linear-gradient(110deg, #30251edc, #211a16e0);
+  }
+  .lights, .modes, .tools { gap: 3px; }
+  [hidden] { display: none !important; }
+  .lights-toggle { position: relative; }
+  .lights-toggle img { width: 24px; height: 24px; object-fit: contain; }
+  .lights-toggle .chevron { position: absolute; top: 3px; right: 3px; width: 9px; height: 9px; }
+  .lights-toggle[aria-expanded="true"] .chevron { transform: rotate(180deg); }
+  .lights-toggle[data-known="true"] { border-color: #946e42; color: #ffcf93; }
+  .lights, .tools { padding-left: 5px; border-left: 1px solid #645044; }
+  button {
+    width: var(--key); height: var(--height); padding: 3px 1px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+    color: #dfcdb9; background: #342b25; border: 1px solid transparent; border-radius: 9px;
+    font: 500 clamp(9px, 1.6vw, 10.5px)/1.05 Roboto, system-ui, sans-serif; white-space: nowrap;
+    touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+  }
+  button svg { display: block; width: 20px; height: 20px; fill: none; stroke: currentColor;
+    stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.7; }
+  .modes button[aria-pressed="true"] { background: #3c3024; border-color: #946e42; color: #ffcf93; }
+  .modes button[data-pending="true"] { border-style: dashed; border-color: #bdac96; }
+  #mic[data-state="live"] svg { color: #82d1bd; }
+  #mic[data-state="muted"] svg { color: #f49e97; }
+  #mic .slash { display: none; }
+  #mic[data-state="muted"] .slash { display: block; }
+  .sr-only { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
+  [data-app-shortcut] img { display: block; width: 26px; height: 26px; object-fit: contain;
+    transform: scale(var(--icon-scale, 1)); pointer-events: none; }
+  .chrome-profile { --icon-scale: 1.49153; }
+  [data-app-shortcut="telegram-window"] { --icon-scale: 1.10345; }
+  button:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
+  button:disabled { opacity: .58; }
+  button:active { background: #514034; }
+  @media (max-width: 400px) { .dock { gap: 3px; padding: 3px; } .lights, .tools { padding-left: 3px; } }
+</style>
+<div class="dock" role="group" aria-label="Управление компьютером">
+  <button id="mic" type="button" disabled aria-labelledby="mic-name mic-status">
+    <span class="sr-only" id="mic-name">Микрофон ПК</span>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8.6" y="2.3" width="6.8" height="12" rx="3.4"/>
+      <path d="M5.4 10.8a6.6 6.6 0 0 0 13.2 0M12 17.4v3.8m-3.4 0h6.8"/><path class="slash" d="M3 3l18 18" stroke-width="2.2"/></svg>
+    <span id="mic-status">Нет связи</span>
+  </button>
+  <div class="lights" role="group" aria-label="HyperHDR">
+    <button id="lights-toggle" class="lights-toggle" type="button" aria-expanded="false"
+        aria-controls="lights-modes" aria-label="Развернуть управление HyperHDR">
+      <img src="asset:hyperhdr.png" alt="">
+      <span id="lights-status">Свет</span>
+      <svg class="chevron" viewBox="0 0 12 12" aria-hidden="true"><path d="m2 4 4 4 4-4"/></svg>
+    </button>
+    <div id="lights-modes" class="modes" hidden>
+      <button type="button" data-mode="off" aria-pressed="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8v8.6m5.3-6.2a8.4 8.4 0 1 1-10.6 0"/></svg>
+        Off
+      </button>
+      <button type="button" data-mode="screen" aria-pressed="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.3" y="4" width="19.4" height="13" rx="2"/><path d="M12 17v3.5m-4.5 0h9"/></svg>
+        Sync
+      </button>
+      <button type="button" data-mode="music" aria-pressed="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10v4m4.5-8v12M12 3v18m4.5-14v10M21 9v6"/></svg>
+        Music
+      </button>
+    </div>
+  </div>
+  <div class="tools" role="group" aria-label="Приложения">
+    <button type="button" data-app-shortcut="codex-window" aria-label="Окно Codex"><img src="asset:codex.png" alt=""></button>
+    <button type="button" class="chrome-profile" data-app-shortcut="chrome-work" aria-label="Chrome Work"><img src="asset:chrome.png" alt="">Work</button>
+    <button type="button" class="chrome-profile" data-app-shortcut="chrome-personal" aria-label="Chrome Personal"><img src="asset:chrome.png" alt="">Personal</button>
+    <button type="button" data-app-shortcut="pycharm-window" aria-label="Окно PyCharm"><img src="asset:pycharm.png" alt=""></button>
+    <button type="button" data-app-shortcut="telegram-window" aria-label="Telegram"><img src="asset:telegram.png" alt=""></button>
+    <button type="button" data-app-shortcut="spotify-window" aria-label="Spotify"><img src="asset:spotify.svg" alt=""></button>
+    <button type="button" data-app-shortcut="youtube-window" aria-label="YouTube"><img src="asset:youtube.svg" alt=""></button>
+  </div>
+</div>
+<script>
+  function runShortcut(id, ...args) {
+    return phonebox.run('ws11-' + id, ...args);
+  }
+  const modes = Array.from(document.querySelectorAll('[data-mode]'));
+  const mic = document.getElementById('mic');
+  const micStatus = document.getElementById('mic-status');
+  const apps = document.querySelectorAll('[data-app-shortcut]');
+  const lightsToggle = document.getElementById('lights-toggle');
+  const lightsModes = document.getElementById('lights-modes');
+  const lightsStatus = document.getElementById('lights-status');
+  let pushed = {};
+  let hostTime = 0;
+  let lastContact = -Infinity;
+  let pendingMode = '';
+  let pendingMic = '';
+  let modeDeadline = 0;
+  let micDeadline = 0;
+
+  function expandLights(expanded) {
+    lightsToggle.setAttribute('aria-expanded', String(expanded));
+    lightsModes.hidden = !expanded;
+    document.body.style.setProperty('--count', expanded ? 12 : 9);
+    update();
+  }
+  lightsToggle.addEventListener('click', () => expandLights(lightsModes.hidden));
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && !lightsModes.hidden) {
+      expandLights(false);
+      lightsToggle.focus();
+    }
+  });
+
+  function value(key) {
+    const item = pushed[key];
+    return item && item.expiresAt > hostTime ? item.data : 'unavailable';
+  }
+  function update() {
+    const now = performance.now();
+    const online = now - lastContact < 6000;
+    const selected = online ? value('skydimo-mode') : 'unavailable';
+    const modeNames = {off: 'Off', screen: 'Sync', music: 'Music'};
+    lightsStatus.textContent = modeNames[selected] || 'Свет';
+    lightsToggle.dataset.known = String(Object.prototype.hasOwnProperty.call(modeNames, selected));
+    lightsToggle.setAttribute('aria-label', (lightsModes.hidden ? 'Развернуть' : 'Свернуть') +
+      ' управление HyperHDR, режим ' + (modeNames[selected] || 'неизвестен'));
+    if (selected === pendingMode || now >= modeDeadline) pendingMode = '';
+    for (const b of modes) {
+      b.setAttribute('aria-pressed', String(selected === b.dataset.mode));
+      b.dataset.pending = String(pendingMode === b.dataset.mode);
+      b.disabled = !online || Boolean(pendingMode);
+    }
+    const source = online ? value('ubuntu-mic') : 'unavailable';
+    if (source === pendingMic || now >= micDeadline) pendingMic = '';
+    const known = source === 'live' || source === 'muted';
+    const label = !online ? 'Нет связи' : !known ? 'Недоступен' : pendingMic ? 'Меняю…' :
+      source === 'live' ? 'Включён' : 'Выключен';
+    mic.dataset.state = source;
+    if (known) mic.setAttribute('aria-pressed', String(source === 'live'));
+    else mic.removeAttribute('aria-pressed');
+    if (micStatus.textContent !== label) micStatus.textContent = label;
+    mic.disabled = !known || Boolean(pendingMic);
+    for (const app of apps) app.disabled = !online;
+  }
+  phonebox.on('state', packet => {
+    if (packet.ts !== hostTime) lastContact = performance.now();
+    hostTime = packet.ts;
+    update();
+  });
+  phonebox.on('push', values => { pushed = values; update(); });
+  for (const b of modes) b.addEventListener('click', () => {
+    if (b.disabled || b.getAttribute('aria-pressed') === 'true') return;
+    pendingMode = b.dataset.mode;
+    modeDeadline = performance.now() + 3800;
+    runShortcut('skydimo-' + pendingMode);
+    update();
+  });
+  mic.addEventListener('click', () => {
+    if (mic.disabled) return;
+    pendingMic = mic.dataset.state === 'live' ? 'muted' : 'live';
+    micDeadline = performance.now() + 3000;
+    runShortcut('mic');
+    update();
+  });
+  for (const app of apps) app.addEventListener('click', () => {
+    if (!app.disabled) runShortcut(app.dataset.appShortcut);
+  });
+  setInterval(update, 1000);
+  update();
+</script>

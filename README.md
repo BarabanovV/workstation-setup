@@ -1,0 +1,52 @@
+# workstation-setup
+
+## About
+
+Turn a spare Android phone into a desk panel for a dual-boot PC. The Ubuntu layout puts a clock, media controls, microphone status and system metrics on the first page. Swipe to the calendar or the process list. Each operating system keeps its own layout and shortcuts.
+
+Thank you to the creator and contributors of **PhoneBox** for the Android app, desktop agent, editor and widget system. This repository supplies the layouts, artwork, action handlers and setup instructions. Each operating system has its own setup version and test record. [Original PhoneBox project](https://github.com/ersinkoc/phonebox)
+
+The [MIT license](LICENSE) covers this project’s original scripts, layouts and documentation. Third-party product names and logos, including the icons shown in the preview, belong to their respective owners. PhoneBox has its own [upstream license](https://github.com/ersinkoc/phonebox/blob/v0.9.32/LICENSE).
+
+| Setup | Status |
+| --- | --- |
+| [Setup for Linux](phonebox/linux/README.md) | Tested on Ubuntu GNOME. Three pages and 23 actions. The supplied panel has Russian labels. |
+| [Setup for Windows](phonebox/windows/README.md) | The dedicated Windows layout is awaiting verification on Windows. |
+| [Microphone button for Ubuntu](phonebox/linux/examples/microphone/README.md) | A single-page example that also reflects changes made on the PC. |
+
+## Install
+
+1. **Connect the phone.** If it already displays a panel from your Ubuntu PhoneBox 0.9.32 agent, continue with step 2. For a new setup, enable USB debugging on Android, connect a USB data cable and authorize the PC on the phone. Download the official `setup.sh` and run `bash ./setup.sh --version 0.9.32` from its download directory as your regular user. Choose to install the Android app and start the agent at login. Open `http://127.0.0.1:8765` on the PC. [PhoneBox 0.9.32 installer](https://raw.githubusercontent.com/ersinkoc/phonebox/v0.9.32/setup.sh) · [Upstream setup guide, including Wi-Fi pairing](https://github.com/ersinkoc/phonebox/blob/v0.9.32/docs/SETUP.md)
+
+2. **Build the pages.** Open a terminal in the root of your downloaded or cloned copy of this repository. You need Python 3. Run the remaining commands from `phonebox/linux/`.
+
+   ```sh
+   cd phonebox/ubuntu
+   python3 build.py
+   ```
+
+3. **Import the layout.** Select landscape orientation in the editor. Under **Pages → Import**, choose `build/linux.pages.json`. The first prompt asks whether to keep the custom HTML. Choose **OK**. If a second prompt asks whether to replace all existing pages, choose **Cancel** to append the new ones. If you already use a personal photo library, turn off photo backgrounds on the two added pages before saving. Review the page list and choose **Save**. [Page import and amber background](phonebox/linux/README.md#import-the-pages)
+
+4. **Connect the controls.** On a fresh Ubuntu GNOME setup, install the handlers and start the user services for the microphone and media card. If you already have handlers publishing PhoneBox status, check which services to reuse first. [Dependencies, Chrome profiles and optional HyperHDR lighting](phonebox/linux/README.md#desktop-actions)
+
+   ```sh
+   install -d "$HOME/.local/share/workstation-setup/phonebox/bin" "$HOME/.config/systemd/user"
+   install -m 0755 bin/*.py "$HOME/.local/share/workstation-setup/phonebox/bin/"
+   install -m 0644 systemd/*.service "$HOME/.config/systemd/user/"
+   systemctl --user daemon-reload
+   systemctl --user enable --now ws-phonebox-mic-sync.service ws-phonebox-media-sync.service
+   python3 bindings.py
+   ```
+
+   The last command previews the shortcuts to add. A fresh installation shows 23. Review the list, then run `python3 bindings.py --apply`. Set your two Chrome profile directories and any custom app bindings using the Ubuntu guide above.
+
+## Check
+
+- Open the first imported page on the phone. The clock should show the phone’s local time. On the calendar page, move forward one month and tap the lamps to return to the current month.
+- Tap the microphone button and check the default input in Ubuntu Sound settings. Change mute in Ubuntu and confirm that the button’s color and label update on the phone. Restore the microphone to its original state. [What was tested](phonebox/linux/README.md#check)
+
+## Uninstall
+
+Remove the imported pages in the editor. From `phonebox/linux/`, preview shortcut removal with `python3 bindings.py --remove`, then run `python3 bindings.py --remove --apply`. Follow the Ubuntu guide to remove the services you added or retain the standalone microphone example. [Ubuntu cleanup instructions](phonebox/linux/README.md#uninstall)
+
+[How the phone and agents work together](phonebox/README.md) · [Machine-readable Ubuntu layout](phonebox/linux/layout.json)

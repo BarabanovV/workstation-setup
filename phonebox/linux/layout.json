@@ -1,0 +1,107 @@
+[
+  {
+    "id": "ws11-home",
+    "title": "Ubuntu · Музыка",
+    "icon": "🎵",
+    "enabled": true,
+    "photoBg": {
+      "enabled": true,
+      "dim": 0
+    },
+    "widgets": [
+      {
+        "id": "nixie-clock",
+        "type": "html",
+        "x": 0,
+        "y": 0,
+        "w": 7,
+        "h": 4,
+        "source": "nixie-clock.html",
+        "appearance": {
+          "radius": 0,
+          "border": false,
+          "shadow": false
+        }
+      },
+      {
+        "id": "media",
+        "type": "html",
+        "x": 7,
+        "y": 0,
+        "w": 5,
+        "h": 4,
+        "source": "media.html"
+      },
+      {
+        "id": "ubuntu-controls",
+        "type": "html",
+        "x": 0,
+        "y": 4,
+        "w": 10,
+        "h": 2,
+        "source": "controls.html",
+        "appearance": {
+          "radius": 0,
+          "border": false,
+          "shadow": false
+        }
+      },
+      {
+        "id": "ubuntu-metrics",
+        "type": "html",
+        "x": 10,
+        "y": 4,
+        "w": 2,
+        "h": 2,
+        "source": "metrics.html",
+        "appearance": {
+          "radius": 0,
+          "border": false,
+          "shadow": false
+        }
+      }
+    ]
+  },
+  {
+    "id": "ws11-calendar",
+    "title": "Календарь",
+    "icon": "📅",
+    "enabled": true,
+    "photoBg": {
+      "enabled": true,
+      "dim": 0
+    },
+    "widgets": [
+      {
+        "id": "date",
+        "type": "html",
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 6,
+        "source": "calendar.html",
+        "appearance": {
+          "radius": 0,
+          "border": false,
+          "shadow": false
+        }
+      }
+    ]
+  },
+  {
+    "id": "ws11-processes",
+    "title": "Процессы",
+    "icon": "⚙️",
+    "enabled": true,
+    "widgets": [
+      {
+        "id": "processes",
+        "type": "processes",
+        "x": 0,
+        "y": 0,
+        "w": 12,
+        "h": 6
+      }
+    ]
+  }
+]

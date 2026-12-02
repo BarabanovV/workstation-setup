@@ -1,0 +1,81 @@
+<style>
+  * { box-sizing: border-box; }
+  button {
+    --accent: #acb5c1;
+    --tint: #22272d;
+    width: 100%; height: 100%;
+    padding: 0 clamp(10px, 6vw, 22px);
+    border: 1px solid var(--accent); border-radius: 20px;
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    text-align: left; color: #eef2f6; background: var(--tint);
+    font: inherit; -webkit-tap-highlight-color: transparent;
+  }
+  button[data-state="live"] { --accent: #65d7bb; --tint: #142b28; }
+  button[data-state="muted"] { --accent: #f49b95; --tint: #302022; }
+  button:active { filter: brightness(1.17); }
+  button:focus-visible { outline: 2px solid white; outline-offset: -4px; }
+  .copy { min-width: 0; }
+  .name { display: block; color: var(--accent); font-size: clamp(10px, 5.6vw, 14px); font-weight: 650; }
+  .status { display: block; margin-top: 3px; font-size: clamp(15px, 10vw, 30px); font-weight: 600; }
+  .switch { display: grid; align-items: center; flex: none; width: 24px; height: 14px;
+    padding: 2px; border: 1px solid var(--accent); border-radius: 20px; }
+  .switch::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+  [data-state="live"] .switch::after { justify-self: end; }
+  [data-state="unavailable"] .switch { visibility: hidden; }
+  @media (max-width: 125px) { .switch { display: none; } }
+</style>
+<button type="button" id="mic" data-state="unavailable" disabled>
+  <span class="copy"><span class="name">Микрофон ПК</span><span class="status" aria-live="polite">Нет связи</span></span>
+  <span class="switch" aria-hidden="true"></span>
+</button>
+<script>
+  function runShortcut(id, ...args) {
+    return phonebox.run('ws11-' + id, ...args);
+  }
+  const button = document.getElementById('mic');
+  const status = button.querySelector('.status');
+  let state = 'unavailable';
+  let pending = false;
+  let lastPacket = 0;
+  let stateTimestamp = 0;
+  let expiresAt = 0;
+  let pendingTimer;
+
+  function render() {
+    const online = lastPacket && performance.now() - lastPacket < 6000 && expiresAt > stateTimestamp;
+    const current = online ? state : 'unavailable';
+    const known = current === 'live' || current === 'muted';
+    button.dataset.state = known ? current : 'unavailable';
+    button.disabled = !known || pending;
+    if (known) button.setAttribute('aria-pressed', String(current === 'live'));
+    else button.removeAttribute('aria-pressed');
+    const label = !online ? 'Нет связи' : !known ? 'Недоступен' : pending ? 'Меняю…' :
+      current === 'live' ? 'Включён' : 'Выключен';
+    if (status.textContent !== label) status.textContent = label;
+  }
+
+  phonebox.on('state', packet => {
+    if (packet.ts !== stateTimestamp) lastPacket = performance.now();
+    stateTimestamp = packet.ts;
+    render();
+  });
+  phonebox.on('push', values => {
+    const item = values['ubuntu-mic'];
+    const next = item?.data ?? 'unavailable';
+    expiresAt = item?.expiresAt ?? 0;
+    if (next !== state) {
+      pending = false;
+      clearTimeout(pendingTimer);
+    }
+    state = next;
+    render();
+  });
+  button.addEventListener('click', () => {
+    if (button.disabled) return;
+    pending = true;
+    render();
+    runShortcut('mic');
+    pendingTimer = setTimeout(() => { pending = false; render(); }, 3000);
+  });
+  setInterval(render, 1000);
+</script>

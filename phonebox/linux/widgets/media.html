@@ -1,0 +1,240 @@
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; width: 100%; height: 100%; }
+  body { color: #f0dfcf; font: 12px/1.2 Roboto, system-ui, sans-serif; padding: 11px 14px;
+    position: relative; display: flex; flex-direction: column; gap: 7px; overflow: hidden;
+    background: linear-gradient(125deg, #4230248c, #251d1761); border: 1px solid #c7a17b38; border-radius: 22px; }
+  button { font: inherit; color: inherit; cursor: pointer; border: 0; touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent; }
+  button:focus-visible, input:focus-visible { outline: 2px solid #ffcf93; outline-offset: 2px; }
+  button:disabled, input:disabled { opacity: .38; cursor: default; }
+  .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 3px; flex-shrink: 0;
+    padding: 3px; border-radius: 10px; background: #100d0b38; }
+  .tabs button { background: transparent; border-radius: 7px; min-height: 28px; padding: 4px; color: #bcab9d; }
+  .tabs button[aria-pressed="true"] { background: #a17b515c; color: #ffe3ba; }
+  .main { display: grid; grid-template-columns: clamp(68px, 30vw, 105px) minmax(0, 1fr);
+    gap: 10px; align-items: center; flex: 1; min-height: 48px; }
+  .cover { display: grid; place-items: center; width: 100%; height: 100%; max-height: 94px;
+    overflow: hidden; border-radius: 10px; background: #17141266; }
+  .cover img { width: 100%; height: 100%; object-fit: cover; display: none; }
+  body[data-source="youtube"] .cover img { object-fit: contain; }
+  .cover[data-loaded="true"] img { display: block; }
+  .cover[data-loaded="true"] .placeholder { display: none; }
+  .placeholder { font-size: 30px; color: #c4a680; }
+  .meta { min-width: 0; min-height: 0; max-height: 100%; overflow: hidden; }
+  #source { color: #8bd1ac; text-transform: uppercase; letter-spacing: 1.1px; font-size: 10px; font-weight: 600; }
+  body[data-source="youtube"] #source { color: #f79b92; }
+  h1 { font-size: clamp(14px, 4.9vw, 20px); line-height: 1.15; margin: 4px 0;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  #artist, #detail { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #c7b5a5; }
+  #artist { font-size: 12px; } #detail { margin-top: 3px; font-size: 10px; opacity: .8; }
+  body[data-source="youtube"] #artist { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical; max-height: 2.4em; }
+  #detail { display: none; }
+  .seek { flex-shrink: 0; }
+  input[type="range"] { accent-color: #edcc9d; cursor: pointer; }
+  #seek { width: 100%; height: 18px; margin: 0; }
+  .times { display: flex; justify-content: space-between; color: #bfaa97; font-variant-numeric: tabular-nums; font-size: 10px; }
+  .controls { display: flex; align-items: center; justify-content: space-between; gap: 6px; flex-shrink: 0; }
+  .transport { display: flex; align-items: center; justify-content: center; gap: 5px; }
+  .icon { display: grid; place-items: center; background: transparent; width: 28px; height: 36px; padding: 4px; }
+  .icon svg { width: 19px; height: 19px; fill: currentColor; }
+  #play { width: 42px; height: 42px; background: #f2e7db; color: #30251d; border-radius: 50%; }
+  #play svg { width: 21px; height: 21px; }
+  body[data-source="youtube"] [data-action="previous"], body[data-source="youtube"] [data-action="next"] { display: none; }
+  .volume { display: flex; align-items: center; gap: 2px; }
+  #volume { width: clamp(40px, 18vw, 80px); height: 25px; margin: 0; }
+  #level { min-width: 19px; text-align: right; color: #c7b5a5; font-size: 10px; }
+  #message { position: absolute; bottom: 56px; left: 12px; right: 12px; padding: 8px; z-index: 2;
+    color: #ffe2d8; background: #692d24ed; border-radius: 7px; font-size: 11px; pointer-events: none; }
+  [hidden] { display: none !important; }
+  @media (max-height: 195px) { body { padding: 7px 10px; gap: 4px; } .tabs button { min-height: 25px; }
+    #play { width: 36px; height: 36px; } .cover { max-height: 70px; } h1 { font-size: 14px; margin: 3px 0; }
+    body[data-source="youtube"] #artist { -webkit-line-clamp: 1; } }
+  @media (max-height: 240px) { h1 { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } }
+</style>
+<div class="tabs" role="group" aria-label="Источник медиа">
+  <button type="button" data-mode="spotify" aria-pressed="true">Spotify</button>
+  <button type="button" data-mode="youtube" aria-pressed="false">YouTube</button>
+</div>
+<div class="main">
+  <div class="cover" id="cover"><img id="image" alt="Обложка"><span class="placeholder" aria-hidden="true">♫</span></div>
+  <div class="meta"><div id="source">Медиаплеер</div><h1 id="title">Подключаем плееры…</h1>
+    <div id="artist"></div><div id="detail"></div></div>
+</div>
+<div class="seek"><input id="seek" type="range" min="0" max="1" value="0" step="1000" disabled aria-label="Позиция воспроизведения">
+  <div class="times"><span id="position">0:00</span><span id="duration">0:00</span></div></div>
+<div class="controls">
+  <div class="transport">
+    <button class="icon" type="button" data-action="previous" aria-label="Предыдущий трек" disabled><svg viewBox="0 0 24 24"><path d="M5 4h3v16H5zm3 8L20 4v16z"/></svg></button>
+    <button class="icon" id="play" type="button" data-action="playpause" aria-label="Воспроизвести" disabled></button>
+    <button class="icon" type="button" data-action="next" aria-label="Следующий трек" disabled><svg viewBox="0 0 24 24"><path d="M16 4h3v16h-3zM4 4l12 8L4 20z"/></svg></button>
+  </div>
+  <div class="volume"><button class="icon" id="mute" type="button" aria-label="Выключить звук" disabled></button>
+    <input id="volume" type="range" min="0" max="100" value="0" step="1" disabled aria-label="Громкость приложения">
+    <span id="level">—</span></div>
+</div>
+<div id="message" role="status" hidden></div>
+<script>
+  function runShortcut(id, ...args) {
+    return phonebox.run('ws11-' + id, ...args);
+  }
+  const el = id => document.getElementById(id);
+  const playIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 4 14 8-14 8z"/></svg>';
+  const pauseIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h4v16H6zm8 0h4v16h-4z"/></svg>';
+  const volumeIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3zm12-3v2a5 5 0 0 1 0 8v2a7 7 0 0 0 0-12z"/></svg>';
+  const mutedIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h4l5-4v14l-5-4H3zm12-1 2.5 2.5L20 8l1 1-2.5 2.5L21 14l-1 1-2.5-2.5L15 15l-1-1 2.5-2.5L14 9z"/></svg>';
+  let pushed = {}, state = {}, hostTime = 0, contact = -Infinity, stateAt = 0;
+  let current = null, source = 'spotify', pendingMode = '', modeDeadline = 0, pendingPlay = null;
+  let drag = null, seekHold = null, volumeDrag = null, volumeHold = null, volumeCancelled = false, art = '', seekCancelled = false;
+  let muteHold = null;
+  const tabs = Array.from(document.querySelectorAll('[data-mode]'));
+  const actions = Array.from(document.querySelectorAll('[data-action]'));
+  function fmt(ms) {
+    const n = Math.floor(Math.max(0, ms || 0) / 1000), h = Math.floor(n / 3600), m = Math.floor(n / 60) % 60, s = n % 60;
+    return h ? h + ':' + String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0') : m + ':' + String(s).padStart(2, '0');
+  }
+  function payload() {
+    const item = pushed['media-cards'];
+    return performance.now() - contact < 6000 && item && item.expiresAt > hostTime ? item.data : null;
+  }
+  function position(player, data) {
+    if (!player) return 0;
+    const now = hostTime + (performance.now() - stateAt);
+    const advance = player.playing ? Math.max(0, now - data.sampled_at) * player.rate : 0;
+    return Math.max(0, Math.min(player.duration_ms || Infinity, player.position_ms + advance));
+  }
+  function render() {
+    const now = performance.now(), data = payload();
+    const feedback = pushed['media-command-result'];
+    const failed = feedback && feedback.expiresAt > hostTime && feedback.data && !feedback.data.ok;
+    el('message').hidden = !failed;
+    if (failed) el('message').textContent = feedback.data.message;
+    if (pendingMode && (data && data.mode === pendingMode || now >= modeDeadline)) pendingMode = '';
+    const mode = pendingMode || (data && data.mode) || 'spotify';
+    source = mode === 'youtube' ? 'youtube' : 'spotify';
+    current = data && data.players[source];
+    if (volumeDrag && volumeDrag.source !== source) { volumeDrag = null; volumeCancelled = true; }
+    document.body.dataset.source = source;
+    tabs.forEach(b => { b.setAttribute('aria-pressed', String(mode === b.dataset.mode)); });
+    if (drag && (!current || drag.source !== source || drag.key !== current.track_key)) { drag = null; seekCancelled = true; }
+    if (pendingPlay && (!current || pendingPlay.source !== source || pendingPlay.key !== current.track_key ||
+        now > pendingPlay.until || current.playing === pendingPlay.playing)) pendingPlay = null;
+    const available = Boolean(current && current.available), active = available && current.can_play;
+    const playing = pendingPlay ? pendingPlay.playing : Boolean(current && current.playing);
+    el('source').textContent = source === 'spotify' ? 'Spotify' : 'YouTube · Chrome';
+    el('title').textContent = !data ? 'Нет связи с медиапанелью' : available ? current.title :
+      source === 'spotify' ? 'Spotify не играет' : 'Нет активного видео';
+    el('title').title = available ? current.title : '';
+    el('artist').textContent = available ? [current.artist, source === 'spotify' ? current.album : ''].filter(Boolean).join(' · ') :
+      source === 'spotify' ? 'Откройте Spotify на компьютере' : 'Откройте видео в YouTube';
+    el('artist').title = el('artist').textContent;
+    el('detail').textContent = available ? source === 'spotify' ? current.album :
+      current.scope === 'chrome-session' ? 'Активная медиасессия Chrome' : 'Видео YouTube' : '';
+    const cover = available && current.cover || '';
+    if (cover !== art) {
+      art = cover; el('cover').dataset.loaded = 'false';
+      if (cover) el('image').src = cover; else el('image').removeAttribute('src');
+    }
+    if (el('play').dataset.playing !== String(playing)) {
+      el('play').innerHTML = playing ? pauseIcon : playIcon; el('play').dataset.playing = String(playing);
+    }
+    el('play').setAttribute('aria-label', playing ? 'Пауза' : 'Воспроизвести');
+    actions.forEach(b => { b.disabled = !active; });
+    let ms = position(current, data);
+    if (pendingPlay && pendingPlay.source === source && current && pendingPlay.key === current.track_key)
+      ms = pendingPlay.position + (pendingPlay.playing ? now - pendingPlay.at : 0);
+    if (seekHold && current && seekHold.source === source && seekHold.key === current.track_key) {
+      if (now > seekHold.until || Math.abs(ms - seekHold.value) < 2000) seekHold = null;
+      else ms = seekHold.value;
+    } else seekHold = null;
+    el('seek').disabled = !active || !current.can_seek || !current.duration_ms;
+    el('seek').max = current && current.duration_ms || 1;
+    if (!drag) el('seek').value = ms;
+    el('position').textContent = fmt(drag ? drag.value : ms);
+    el('duration').textContent = fmt(current && current.duration_ms);
+    const audio = current || {}, canVolume = Boolean(data && audio.can_volume);
+    el('volume').disabled = el('mute').disabled = !canVolume;
+    if (volumeHold && (volumeHold.source !== source || now > volumeHold.until || audio.volume_percent === volumeHold.value)) volumeHold = null;
+    if (muteHold && (muteHold.source !== source || now > muteHold.until || audio.muted === muteHold.value)) muteHold = null;
+    if (!volumeDrag) el('volume').value = volumeHold ? volumeHold.value : audio.volume_percent || 0;
+    el('level').textContent = canVolume ? el('volume').value : '—';
+    const muted = muteHold ? muteHold.value : audio.muted;
+    if (el('mute').dataset.muted !== String(muted)) {
+      el('mute').innerHTML = muted ? mutedIcon : volumeIcon; el('mute').dataset.muted = String(muted);
+    }
+    el('mute').setAttribute('aria-label', muted ? 'Включить звук' : 'Выключить звук');
+  }
+  el('image').onload = () => { el('cover').dataset.loaded = 'true'; };
+  el('image').onerror = () => { el('cover').dataset.loaded = 'false'; };
+  tabs.forEach(b => b.onclick = () => {
+    pendingMode = b.dataset.mode; modeDeadline = performance.now() + 4000;
+    runShortcut('media-select-' + pendingMode); render();
+  });
+  actions.forEach(b => {
+    let pressed = null;
+    b.onpointerdown = () => { pressed = current ? {source, key: current.track_key} : null; };
+    b.onclick = () => {
+      if (b.disabled || !current || pressed && (pressed.source !== source || pressed.key !== current.track_key)) return;
+      pressed = null;
+      runShortcut('media-' + source + '-' + b.dataset.action);
+      if (b.dataset.action === 'playpause') {
+        const now = performance.now(), old = pendingPlay;
+        const pos = old ? old.position + (old.playing ? now - old.at : 0) : position(current, payload());
+        pendingPlay = {source, key: current.track_key, playing: !(old ? old.playing : current.playing),
+          position: pos, at: now, until: now + 3000};
+      }
+      render();
+    };
+  });
+  el('seek').onpointerdown = () => { seekCancelled = false; if (current) drag = {source, key: current.track_key, value: Number(el('seek').value)}; };
+  el('seek').oninput = () => {
+    if (!current || seekCancelled) return;
+    if (!drag) drag = {source, key: current.track_key};
+    drag.value = Number(el('seek').value); el('position').textContent = fmt(drag.value);
+  };
+  el('seek').onchange = () => {
+    if (seekCancelled) { seekCancelled = false; drag = null; render(); return; }
+    const held = drag; drag = null;
+    if (held && current && held.source === source && held.key === current.track_key && !el('seek').disabled) {
+      const ratio = Math.max(0, Math.min(0.999999, held.value / current.duration_ms));
+      runShortcut('media-' + held.source + '-seek', current.seek_token + ratio);
+      seekHold = {...held, until: performance.now() + 2500};
+    }
+    render();
+  };
+  el('seek').onpointercancel = () => { drag = null; render(); };
+  el('volume').onpointerdown = () => { volumeCancelled = false; volumeDrag = {source}; };
+  el('volume').oninput = () => {
+    if (volumeCancelled) return;
+    if (!volumeDrag) volumeDrag = {source};
+    el('level').textContent = el('volume').value;
+    const value = Number(el('volume').value);
+    volumeDrag.value = value;
+    volumeHold = {source, value, until: performance.now() + 3000};
+    runShortcut('media-' + source + '-volume', value);
+  };
+  el('volume').onchange = () => {
+    if (!volumeCancelled && volumeDrag && volumeDrag.source === source && !el('volume').disabled && volumeDrag.value !== Number(el('volume').value))
+      runShortcut('media-' + source + '-volume', Number(el('volume').value));
+    volumeDrag = null; volumeCancelled = false;
+  };
+  el('volume').onpointercancel = () => { volumeDrag = null; volumeCancelled = false; render(); };
+  let muteSource = null;
+  el('mute').onpointerdown = () => { muteSource = source; };
+  el('mute').onclick = () => {
+    if (!el('mute').disabled && (!muteSource || muteSource === source)) {
+      runShortcut('media-' + source + '-mute');
+      muteHold = {source, value: !(muteHold ? muteHold.value : current.muted), until: performance.now() + 3000};
+      render();
+    }
+    muteSource = null;
+  };
+  phonebox.on('state', value => {
+    if (value.ts !== hostTime) { contact = stateAt = performance.now(); hostTime = value.ts; }
+    state = value; render();
+  });
+  phonebox.on('push', value => { pushed = value; render(); });
+  setInterval(render, 200);
+  render();
+</script>

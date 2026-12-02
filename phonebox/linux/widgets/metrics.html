@@ -1,0 +1,113 @@
+<style>
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { display: grid; grid-template-columns:minmax(0,1fr); align-items:center; justify-items:end; padding:4px 5px 4px 1px; font:500 clamp(9px, 8.6vw, 13px)/1.15 Roboto, system-ui, sans-serif; color:#f3e5d2; }
+  .card { width:min(100%,151px); padding:5px 5px 5px 7px; border-left:1px solid #866246; background:linear-gradient(105deg,#30241cdd,#211b16cc); font-variant-numeric:tabular-nums; }
+  .title { color:#f4c793; font-size:.97em; font-weight:600; }
+  .quota { display:flex; width:max-content; align-items:baseline; gap:2px; margin:2px 0 3px; white-space:nowrap; font-size:clamp(8px, 8vw, 11px); transform-origin:left center; }
+  .quota .label { margin-right:1px; }
+  .row { display:flex; justify-content:space-between; gap:3px; white-space:nowrap; padding-top:1px; align-items:center; }
+  canvas { min-width: 13px; width: 34px; height: 11px; flex: 1; }
+  .net { border-top: 1px solid #5c4a39; }
+  .label { color:#c9b7a2; }
+  output { font-weight: 650; }
+</style>
+<div class="card" aria-label="Лимиты Codex и показатели ПК">
+  <div class="title">Codex</div>
+  <div class="quota">
+    <span><span class="label">5ч</span><output id="five">—</output></span>
+    <span><span class="label">7д</span><output id="week">—</output></span>
+    <span title="Сброс недельного лимита по местному времени панели"><span class="label" aria-label="Сброс">↻</span><output id="reset">—</output></span>
+  </div>
+  <div class="row net"><span class="label">CPU</span><canvas id="cpu-line"></canvas><output id="cpu">—</output></div>
+  <div class="row"><span class="label">GPU</span><canvas id="gpu-line"></canvas><output id="gpu">—</output></div>
+  <div class="row"><span class="label">RAM</span><canvas id="ram-line"></canvas><output id="ram">—</output></div>
+  <div class="row"><span class="label" aria-label="Загрузка">↓</span><canvas id="down-line"></canvas><output id="down">—</output></div>
+</div>
+<script>
+  const quotaRow = document.querySelector('.quota');
+  const quotaCard = quotaRow.parentElement;
+  function fitQuota() {
+    const space = document.querySelector('.row').clientWidth;
+    quotaRow.style.transform = 'scale(' + Math.min(1, space / Math.max(1, quotaRow.offsetWidth)) + ')';
+  }
+  const quotaResize = new ResizeObserver(fitQuota);
+  quotaResize.observe(quotaRow);
+  quotaResize.observe(quotaCard);
+  const show = (id, value) => { document.getElementById(id).textContent = value; };
+  const percent = n => Number.isFinite(n) ? Math.round(n) + '%' : '—';
+  const reading = (load, temp) => percent(load) + (Number.isFinite(temp) ? ' · ' + Math.round(temp) + '°' : '');
+  const history = {cpu: [], gpu: [], ram: [], down: []};
+  const colors = {cpu:'#64b5ff',gpu:'#b59cff',ram:'#7bddb4',down:'#f1bd70'};
+  function graph(id, value) {
+    const samples = history[id];
+    samples.push(Number.isFinite(value) ? value : null);
+    if (samples.length > 36) samples.shift();
+    const c = document.getElementById(id + '-line');
+    const scale = window.devicePixelRatio || 1;
+    c.width = Math.max(1, Math.round(c.clientWidth * scale));
+    c.height = Math.max(1, Math.round(c.clientHeight * scale));
+    const ctx = c.getContext('2d');
+    const max = id === 'down' ? Math.max(1000, ...samples) : 100;
+    ctx.lineWidth = scale;
+    ctx.strokeStyle = colors[id];
+    ctx.beginPath();
+    let started = false;
+    samples.forEach((n, i) => {
+      if (n == null) { started = false; return; }
+      const x = (36 - samples.length + i) * c.width / 35;
+      const y = (1 - Math.min(1, Math.max(0, n / max))) * (c.height - 2 * scale) + scale;
+      if (started) ctx.lineTo(x, y); else ctx.moveTo(x, y);
+      started = true;
+    });
+    ctx.stroke();
+  }
+  const speedFormat = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 1 });
+  function speed(bytes) {
+    if (!Number.isFinite(bytes) || bytes < 0) return '—';
+    return bytes >= 1e6 ? speedFormat.format(bytes / 1e6) + ' МБ/с' : speedFormat.format(bytes / 1000) + ' КБ/с';
+  }
+  let lastSample = -Infinity;
+  let lastStamp = null;
+  let historyStamp = null;
+  let limits = [];
+  const resetDay = new Intl.DateTimeFormat('ru-RU', {day:'2-digit', month:'2-digit'});
+  const resetTime = new Intl.DateTimeFormat('ru-RU', {hour:'2-digit', minute:'2-digit', hourCycle:'h23'});
+  function showLimits() {
+    for (const [id, seconds] of [['five', 18000], ['week', 604800]]) {
+      const limit = limits.find(l => l.windowSec === seconds);
+      const valid = limit && Number.isFinite(limit.percent) && (!limit.resetsAt || limit.resetsAt > Date.now());
+      show(id, valid ? Math.round(Math.max(0, Math.min(100, 100 - limit.percent))) + '%' : '—');
+      if (id === 'week') {
+        const at = limit?.resetsAt;
+        show('reset', Number.isFinite(at) && at > Date.now() ? resetDay.format(at) + ' ' + resetTime.format(at) : '—');
+      }
+    }
+  }
+  phonebox.on('quotas', q => {
+    const provider = q?.providers?.find(p => p.id === 'codex');
+    limits = provider?.limits || [];
+    showLimits();
+  });
+  phonebox.on('state', sample => {
+    if (sample.ts === lastStamp) return;
+    lastStamp = sample.ts;
+    lastSample = performance.now();
+    const pc = sample.pc || {};
+    show('down', speed(pc.netDownBps));
+    const ram = Number.isFinite(pc.ramUsedGb) && pc.ramTotalGb > 0 ? 100 * pc.ramUsedGb / pc.ramTotalGb : null;
+    show('ram', percent(ram));
+    show('cpu', reading(pc.cpu, pc.cpuTemp));
+    show('gpu', reading(pc.gpu?.util, pc.gpu?.temp));
+    const stamp = [pc.runId, pc.seq ?? sample.ts].join(':');
+    if (stamp !== historyStamp) {
+      historyStamp = stamp;
+      graph('cpu', pc.cpu); graph('gpu', pc.gpu?.util); graph('ram', ram); graph('down', pc.netDownBps);
+    }
+  });
+  setInterval(() => {
+    if (performance.now() - lastSample > 7000) {
+      for (const id of ['down','cpu','gpu','ram','five','week','reset']) show(id, '—');
+    } else showLimits();
+  }, 2000);
+</script>

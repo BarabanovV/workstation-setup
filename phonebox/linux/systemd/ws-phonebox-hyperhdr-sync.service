@@ -1,0 +1,12 @@
+[Unit]
+Description=Publish the Skydimo strip mode to PhoneBox
+After=phonebox.service
+PartOf=phonebox.service
+
+[Service]
+ExecStart=/usr/bin/python3 %h/.local/share/workstation-setup/phonebox/bin/hyperhdr-sync.py
+Restart=always
+RestartSec=3
+
+[Install]
+WantedBy=phonebox.service

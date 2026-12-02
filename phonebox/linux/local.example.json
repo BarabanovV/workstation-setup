@@ -1,0 +1,8 @@
+{
+  "chrome_profiles": {
+    "work": "YOUR_WORK_PROFILE_DIRECTORY",
+    "personal": "YOUR_PERSONAL_PROFILE_DIRECTORY"
+  },
+  "desktop_ids": {},
+  "window_commands": {}
+}
