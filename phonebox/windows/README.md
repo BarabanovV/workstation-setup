@@ -2,7 +2,7 @@
 
 ## About
 
-**Windows setup status:** Released · **Release date:** 3 December 2026 · **Reference device:** Xiaomi Mi A3 connected by USB.
+**Setup version:** 1.1 · **Status:** Released · **Release date:** 3 December 2026 · **Reference device:** Xiaomi Mi A3 connected by USB.
 
 The Windows panel runs on three pages: home, calendar and processes. The home page combines the four-tube clock, media player, Skydimo controls, application shortcuts and system metrics. This release includes the clock patch below for an existing Windows installation.
 
