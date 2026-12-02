@@ -2,13 +2,23 @@
 
 ## About
 
-**Setup version:** 1.1 · **Status:** Released · **Release date:** 3 December 2026 · **Reference device:** Xiaomi Mi A3 connected by USB.
+**Setup version:** 1.1.1 · **Status:** Released · **Release date:** 3 December 2026 · **Reference device:** Xiaomi Mi A3 connected by USB.
 
 The Windows panel runs on three pages: home, calendar and processes. The home page combines the four-tube clock, media player, Skydimo controls, application shortcuts and system metrics. This release includes the clock patch below for an existing Windows installation.
 
-This update adds a blinking colon to the existing four-tube clock on the PhoneBox home page. The two upper lamps light together for one second and go dark for one second. The lower lens stays dark. With reduced motion enabled, the colon stays lit. A separate canvas lets the browser animate the separator while the digits keep their existing minute timer. [Ubuntu clock implementation](https://github.com/BarabanovV/workstation-setup/blob/main/phonebox/linux/widgets/nixie-clock.html) · [Ubuntu setup](https://github.com/BarabanovV/workstation-setup/blob/main/phonebox/linux/README.md)
+Version 1.1.1 adds a flowing amber background to the home and calendar pages. Three pools of light drift, stretch and merge in a 60-second loop. The animated WebP contains 1,200 frames at 20 fps. [Download the background](background/amber-flow.webp?raw=1)
+
+Version 1.1 introduced the blinking colon in the four-tube clock. The two upper lamps light together for one second and go dark for one second. The lower lens stays dark. With reduced motion enabled, the colon stays lit. A separate canvas lets the browser animate the separator while the digits keep their existing minute timer. [Ubuntu clock implementation](https://github.com/BarabanovV/workstation-setup/blob/main/phonebox/linux/widgets/nixie-clock.html) · [Ubuntu setup](https://github.com/BarabanovV/workstation-setup/blob/main/phonebox/linux/README.md)
 
 ## Apply
+
+### Animated background (1.1.1)
+
+1. Download the WebP above and put it in a permanent folder of its own. In the Windows agent's Photo frame settings, note the current source and folder so you can restore them.
+2. Choose the folder source, select the new folder and save. The agent shares this source across pages and photo-frame widgets. On the reference setup, the home and calendar pages both have **Photo background** enabled with **Dim** at **0%**.
+3. Reopen PhoneBox on the phone to refresh its photo list. Watch the gap between the clock and the bottom buttons for several seconds, then open the calendar to see the same effect over a larger area.
+
+### Blinking clock (1.1)
 
 Use the Windows agent's page editor and Git for Windows. The [clock patch](clock-blink.patch) targets the existing Windows widget with embedded artwork.
 
@@ -37,11 +47,16 @@ Watch the separator through two full cycles. Both upper lamps should change toge
 
 | Environment | Verified on 3 December 2026 |
 | --- | --- |
+| Physical Xiaomi Mi A3, animated background | The Windows agent served the original WebP byte for byte. Fifteen successive phone captures showed movement in the wallpaper between the home-page widgets. |
 | Physical Xiaomi Mi A3, Windows agent over USB | Seven frames of the active clock showed both bright and dark phases. The lower lens had the same sampled color in all seven. |
 | Desktop Chromium, isolated profiles | The normal mode selected the two-second animation. Emulated reduced motion selected no animation and full opacity. |
 | Windows agent and local files | Readback matched the new clock HTML. All other settings matched the pre-change snapshot. Applying and reversing the patch reproduced the original widget byte for byte. |
 
 ## Roll back
+
+**Background.** Restore the previous Photo frame source and folder in the agent, save and reopen PhoneBox on the phone.
+
+**Clock.**
 
 If the only edit since the backup was this update, run the following in the private working directory. Paste into the same clock widget and save:
 
