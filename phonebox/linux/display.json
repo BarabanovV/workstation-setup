@@ -10,5 +10,5 @@
   "standbyGraceSec": 30,
   "keepAwake": false,
   "idleDimMin": 0,
-  "idleReturnSec": 90
+  "idleReturnSec": 0
 }

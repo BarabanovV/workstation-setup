@@ -41,7 +41,7 @@ The animated background and dedicated YouTube process can be enabled separately 
 
 ### Connection and display
 
-Use `display.json` as a reference when setting the Display options. The page files to import are in `build/`. In the reference setup, USB opens the panel at desktop login. Paired Wi-Fi keeps an open panel connected when USB drops, and the app returns to USB when the cable comes back. If both connections disappear, PhoneBox releases the screen after 30 seconds. Android then applies its own screen timeout. On the tested phone the timeout was one minute and also applied after leaving the panel. Select your device and authorize the connection locally. Unlock a PIN-protected phone as usual. [Portable display settings](display.json)
+Use `display.json` as a reference when setting the Display options. Page navigation is manual: set **Idle return** to **Never** (`idleReturnSec: 0`) and leave per-page idle timers disabled. The selected calendar or process page stays open without the “Nobody around” countdown or an automatic return to Home. The page files to import are in `build/`. In the reference setup, USB opens the panel at desktop login. Paired Wi-Fi keeps an open panel connected when USB drops, and the app returns to USB when the cable comes back. If both connections disappear, PhoneBox releases the screen after 30 seconds. Android then applies its own screen timeout. On the tested phone the timeout was one minute and also applied after leaving the panel. Select your device and authorize the connection locally. Unlock a PIN-protected phone as usual. [Portable display settings](display.json)
 
 For example, install the animation as your regular user and select its containing folder in the agent:
 
