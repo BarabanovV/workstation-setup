@@ -4,5 +4,6 @@
     "personal": "YOUR_PERSONAL_PROFILE_DIRECTORY"
   },
   "desktop_ids": {},
-  "window_commands": {}
+  "window_commands": {},
+  "youtube_data_dir": ""
 }

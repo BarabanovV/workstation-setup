@@ -42,6 +42,9 @@
   #play { width: 42px; height: 42px; background: #f2e7db; color: #30251d; border-radius: 50%; }
   #play svg { width: 21px; height: 21px; }
   body[data-source="youtube"] [data-action="previous"], body[data-source="youtube"] [data-action="next"] { display: none; }
+  body[data-source="spotify"] [data-skip] { display: none; }
+  [data-skip] svg { width: 23px; height: 23px; }
+  [data-skip] text { font: bold 10px system-ui, sans-serif; fill: currentColor; }
   .volume { display: flex; align-items: center; gap: 2px; }
   #volume { width: clamp(40px, 18vw, 80px); height: 25px; margin: 0; }
   #level { min-width: 19px; text-align: right; color: #c7b5a5; font-size: 10px; }
@@ -67,7 +70,9 @@
 <div class="controls">
   <div class="transport">
     <button class="icon" type="button" data-action="previous" aria-label="Предыдущий трек" disabled><svg viewBox="0 0 24 24"><path d="M5 4h3v16H5zm3 8L20 4v16z"/></svg></button>
+    <button class="icon" type="button" data-skip="-5000" aria-label="Назад на 5 секунд" title="Назад на 5 секунд" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="M7 6H2V1M2 6a9 9 0 1 1-1 8"/><text x="12" y="16" text-anchor="middle">5</text></svg></button>
     <button class="icon" id="play" type="button" data-action="playpause" aria-label="Воспроизвести" disabled></button>
+    <button class="icon" type="button" data-skip="5000" aria-label="Вперёд на 5 секунд" title="Вперёд на 5 секунд" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" d="M17 6h5V1M22 6a9 9 0 1 0 1 8"/><text x="12" y="16" text-anchor="middle">5</text></svg></button>
     <button class="icon" type="button" data-action="next" aria-label="Следующий трек" disabled><svg viewBox="0 0 24 24"><path d="M16 4h3v16h-3zM4 4l12 8L4 20z"/></svg></button>
   </div>
   <div class="volume"><button class="icon" id="mute" type="button" aria-label="Выключить звук" disabled></button>
@@ -88,8 +93,10 @@
   let current = null, source = 'spotify', pendingMode = '', modeDeadline = 0, pendingPlay = null;
   let drag = null, seekHold = null, volumeDrag = null, volumeHold = null, volumeCancelled = false, art = '', seekCancelled = false;
   let muteHold = null;
+  let pendingSeek = null, seekTimer = null, lastSeekSent = -Infinity;
   const tabs = Array.from(document.querySelectorAll('[data-mode]'));
   const actions = Array.from(document.querySelectorAll('[data-action]'));
+  const skips = Array.from(document.querySelectorAll('[data-skip]'));
   function fmt(ms) {
     const n = Math.floor(Math.max(0, ms || 0) / 1000), h = Math.floor(n / 3600), m = Math.floor(n / 60) % 60, s = n % 60;
     return h ? h + ':' + String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0') : m + ':' + String(s).padStart(2, '0');
@@ -103,6 +110,27 @@
     const now = hostTime + (performance.now() - stateAt);
     const advance = player.playing ? Math.max(0, now - data.sampled_at) * player.rate : 0;
     return Math.max(0, Math.min(player.duration_ms || Infinity, player.position_ms + advance));
+  }
+  function heldPosition(held, now) {
+    const playing = pendingPlay ? pendingPlay.playing : current.playing;
+    return held.value + (held.at && playing ? Math.max(0, now - held.at) * current.rate : 0);
+  }
+  function sendSeek() {
+    seekTimer = null;
+    const held = pendingSeek; pendingSeek = null;
+    if (!held || !current || held.source !== source || held.key !== current.track_key ||
+        held.token !== current.seek_token || el('seek').disabled) return;
+    const target = Math.max(0, Math.min(current.duration_ms - 250, heldPosition(held, performance.now())));
+    const fraction = Math.min(0.999999, Math.round(target / current.duration_ms * 1000000) / 1000000);
+    runShortcut('media-' + held.source + '-seek', held.token + fraction);
+    lastSeekSent = performance.now();
+  }
+  function queueSeek(held) {
+    pendingSeek = {...held, token: current.seek_token, at: performance.now()};
+    seekHold = {...pendingSeek, sampled_at: payload()?.sampled_at, until: performance.now() + 6000};
+    if (seekTimer) clearTimeout(seekTimer);
+    const delay = Math.max(0, 350 - (performance.now() - lastSeekSent));
+    if (delay) seekTimer = setTimeout(sendSeek, delay); else sendSeek();
   }
   function render() {
     const now = performance.now(), data = payload();
@@ -118,19 +146,23 @@
     document.body.dataset.source = source;
     tabs.forEach(b => { b.setAttribute('aria-pressed', String(mode === b.dataset.mode)); });
     if (drag && (!current || drag.source !== source || drag.key !== current.track_key)) { drag = null; seekCancelled = true; }
+    if (pendingSeek && (!current || pendingSeek.source !== source || pendingSeek.key !== current.track_key ||
+        pendingSeek.token !== current.seek_token)) {
+      pendingSeek = null; clearTimeout(seekTimer); seekTimer = null;
+    }
     if (pendingPlay && (!current || pendingPlay.source !== source || pendingPlay.key !== current.track_key ||
         now > pendingPlay.until || current.playing === pendingPlay.playing)) pendingPlay = null;
     const available = Boolean(current && current.available), active = available && current.can_play;
     const playing = pendingPlay ? pendingPlay.playing : Boolean(current && current.playing);
     el('source').textContent = source === 'spotify' ? 'Spotify' : 'YouTube · Chrome';
     el('title').textContent = !data ? 'Нет связи с медиапанелью' : available ? current.title :
-      source === 'spotify' ? 'Spotify не играет' : 'Нет активного видео';
+      source === 'spotify' ? 'Spotify не играет' : 'YouTube неактивен';
     el('title').title = available ? current.title : '';
     el('artist').textContent = available ? [current.artist, source === 'spotify' ? current.album : ''].filter(Boolean).join(' · ') :
-      source === 'spotify' ? 'Откройте Spotify на компьютере' : 'Откройте видео в YouTube';
+      source === 'spotify' ? 'Откройте Spotify на компьютере' : 'Включите видео в YouTube';
     el('artist').title = el('artist').textContent;
     el('detail').textContent = available ? source === 'spotify' ? current.album :
-      current.scope === 'chrome-session' ? 'Активная медиасессия Chrome' : 'Видео YouTube' : '';
+      'Видео YouTube' : '';
     const cover = available && current.cover || '';
     if (cover !== art) {
       art = cover; el('cover').dataset.loaded = 'false';
@@ -145,10 +177,12 @@
     if (pendingPlay && pendingPlay.source === source && current && pendingPlay.key === current.track_key)
       ms = pendingPlay.position + (pendingPlay.playing ? now - pendingPlay.at : 0);
     if (seekHold && current && seekHold.source === source && seekHold.key === current.track_key) {
-      if (now > seekHold.until || Math.abs(ms - seekHold.value) < 2000) seekHold = null;
-      else ms = seekHold.value;
+      const target = heldPosition(seekHold, now);
+      if (now > seekHold.until || !pendingSeek && data.sampled_at > seekHold.sampled_at && Math.abs(ms - target) < 2000) seekHold = null;
+      else ms = target;
     } else seekHold = null;
     el('seek').disabled = !active || !current.can_seek || !current.duration_ms;
+    skips.forEach(b => { b.disabled = source !== 'youtube' || el('seek').disabled; });
     el('seek').max = current && current.duration_ms || 1;
     if (!drag) el('seek').value = ms;
     el('position').textContent = fmt(drag ? drag.value : ms);
@@ -187,6 +221,20 @@
       render();
     };
   });
+  skips.forEach(b => {
+    let pressed = null;
+    b.onpointerdown = () => { pressed = current ? {source, key: current.track_key} : null; };
+    b.onclick = () => {
+      if (b.disabled || !current || pressed && (pressed.source !== source || pressed.key !== current.track_key)) return;
+      pressed = null;
+      const now = performance.now(), data = payload();
+      const base = seekHold && seekHold.key === current.track_key && seekHold.source === source && now < seekHold.until
+        ? heldPosition(seekHold, now) : position(current, data);
+      const value = Math.max(0, Math.min(Math.max(0, current.duration_ms - 250), base + Number(b.dataset.skip)));
+      queueSeek({source, key: current.track_key, value});
+      render();
+    };
+  });
   el('seek').onpointerdown = () => { seekCancelled = false; if (current) drag = {source, key: current.track_key, value: Number(el('seek').value)}; };
   el('seek').oninput = () => {
     if (!current || seekCancelled) return;
@@ -197,9 +245,7 @@
     if (seekCancelled) { seekCancelled = false; drag = null; render(); return; }
     const held = drag; drag = null;
     if (held && current && held.source === source && held.key === current.track_key && !el('seek').disabled) {
-      const ratio = Math.max(0, Math.min(0.999999, held.value / current.duration_ms));
-      runShortcut('media-' + held.source + '-seek', current.seek_token + ratio);
-      seekHold = {...held, until: performance.now() + 2500};
+      queueSeek(held);
     }
     render();
   };

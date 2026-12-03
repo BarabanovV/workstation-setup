@@ -1,27 +1,31 @@
 #!/usr/bin/python3
-"""PhoneBox media cards: native Spotify reader, MPRIS YouTube, fixed commands."""
 import argparse
 import base64
 import hashlib
 import json
 import math
 import os
+import re
 import signal
+import socket
 import stat
 import subprocess
 import time
 import urllib.request
+import unicodedata
 from pathlib import Path
 from urllib.parse import urlparse, unquote
 
 from gi.repository import Gio, GLib
 
 ROOT = Path.home() / '.local/state/workstation-setup/phonebox/media'
+LOCAL = Path.home() / '.config/workstation-setup/phonebox/local.json'
 API = 'http://127.0.0.1:8765/api'
 IFACE = 'org.mpris.MediaPlayer2.Player'
 PATH = '/org/mpris/MediaPlayer2'
 HTTP = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 KINDS = ('spotify', 'youtube')
+ACCESSIBILITY = None
 
 
 def request(path, data=None):
@@ -99,7 +103,7 @@ def volume_nodes(bus, kind, browser_name=None, graph=None):
             continue
         owner = by_id.get(props.get('client.id'), {})
         pid = props.get('application.process.id') or owner.get('application.process.id')
-        if kind == 'youtube' and browser_pid and pid and not descendant(int(pid), browser_pid):
+        if kind == 'youtube' and browser_pid and (not pid or not descendant(int(pid), browser_pid)):
             continue
         values = next((p for p in info.get('params', {}).get('Props', []) if p.get('channelVolumes')), None)
         if values:
@@ -127,14 +131,11 @@ def set_app_volume(nodes, percent=None, mute=None):
             props = {'channelVolumes': channels}
         else:
             props = {'mute': bool(mute)}
-        # Only change the selected application stream.
         subprocess.run(['pw-cli', 'set-param', str(node['id']), 'Props', json.dumps(props)],
                        stdout=subprocess.DEVNULL, check=True, timeout=2)
 
 
 def spotify():
-    # Read through PhoneBox's already working native Spotify integration. Its
-    # playerctl wrapper may fall back to another app: never label that Spotify.
     try:
         value = request('/media').get('media') or {}
         if value.get('app', '').casefold() != 'spotify' or not value.get('title'):
@@ -174,8 +175,6 @@ def browser_cover(url):
         return url
     parsed = urlparse(url)
     path = Path(unquote(parsed.path))
-    # Chrome publishes MPRIS artwork as a temporary image. Do not turn an
-    # arbitrary media-provided file URI into a file reader for the panel.
     if parsed.scheme != 'file' or parsed.netloc not in ('', 'localhost') or path.parent != Path('/tmp') or \
             not path.name.startswith(('.com.google.Chrome.', '.org.chromium.Chromium.')):
         return ''
@@ -194,7 +193,70 @@ def browser_cover(url):
         return ''
 
 
+def youtube_window_title(title, window):
+    prefix, marker, suffix = window.rpartition(' - YouTube')
+    if not marker or suffix and not suffix.startswith((':', ' - Google Chrome', ' (')):
+        return False
+    normalize = lambda text: ' '.join(unicodedata.normalize('NFC', text).split())
+    return normalize(title) in (normalize(prefix), normalize(re.sub(r'^\(\d+\)\s+', '', prefix)))
+
+
+def youtube_directory():
+    value = read_json(LOCAL, {}).get('youtube_data_dir')
+    if not value:
+        return None
+    path = Path(value).expanduser()
+    if not path.is_absolute():
+        raise ValueError('youtube_data_dir must be an absolute path')
+    return path.resolve()
+
+
+def youtube_process_matches(bus, name, directory):
+    pid = bus.call_sync('org.freedesktop.DBus', '/org/freedesktop/DBus',
+                        'org.freedesktop.DBus', 'GetConnectionUnixProcessID',
+                        GLib.Variant('(s)', (name,)), None, Gio.DBusCallFlags.NONE, 900, None).unpack()[0]
+    owner = (directory / 'SingletonLock').readlink()
+    return str(owner) == f'{socket.gethostname()}-{pid}'
+
+
+def youtube_window_matches(bus, browser, title):
+    global ACCESSIBILITY
+    try:
+        pid = bus.call_sync('org.freedesktop.DBus', '/org/freedesktop/DBus',
+                            'org.freedesktop.DBus', 'GetConnectionUnixProcessID',
+                            GLib.Variant('(s)', (browser,)), None, Gio.DBusCallFlags.NONE, 250, None).unpack()[0]
+        if ACCESSIBILITY is None or ACCESSIBILITY.is_closed():
+            address = bus.call_sync('org.a11y.Bus', '/org/a11y/bus', 'org.a11y.Bus',
+                                    'GetAddress', None, None, Gio.DBusCallFlags.NONE, 250, None).unpack()[0]
+            ACCESSIBILITY = Gio.DBusConnection.new_for_address_sync(address,
+                Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT | Gio.DBusConnectionFlags.MESSAGE_BUS_CONNECTION, None, None)
+        def call(name, path, interface, method, args=None):
+            return ACCESSIBILITY.call_sync(name, path, interface, method, args, None,
+                                            Gio.DBusCallFlags.NONE, 250, None).unpack()[0]
+        apps = call('org.a11y.atspi.Registry', '/org/a11y/atspi/accessible/root',
+                    'org.a11y.atspi.Accessible', 'GetChildren')
+        deadline = time.monotonic() + 0.1
+        for name, path in apps[:64]:
+            if time.monotonic() > deadline:
+                break
+            owner = call('org.freedesktop.DBus', '/org/freedesktop/DBus', 'org.freedesktop.DBus',
+                         'GetConnectionUnixProcessID', GLib.Variant('(s)', (name,)))
+            if owner != pid:
+                continue
+            for name, frame in call(name, path, 'org.a11y.atspi.Accessible', 'GetChildren')[:32]:
+                if time.monotonic() > deadline:
+                    break
+                window = call(name, frame, 'org.freedesktop.DBus.Properties', 'Get',
+                              GLib.Variant('(ss)', ('org.a11y.atspi.Accessible', 'Name')))
+                if youtube_window_title(title, window):
+                    return True
+    except (GLib.Error, ValueError, TypeError):
+        ACCESSIBILITY = None
+    return False
+
+
 def youtube(bus):
+    directory = youtube_directory()
     names = bus.call_sync('org.freedesktop.DBus', '/org/freedesktop/DBus',
                          'org.freedesktop.DBus', 'ListNames', None, None,
                          Gio.DBusCallFlags.NONE, 900, None).unpack()[0]
@@ -203,6 +265,8 @@ def youtube(bus):
         if not name.startswith(('org.mpris.MediaPlayer2.chromium.', 'org.mpris.MediaPlayer2.chrome.')):
             continue
         try:
+            if directory is not None and not youtube_process_matches(bus, name, directory):
+                continue
             value = properties(bus, name)
             root = bus.call_sync(name, PATH, 'org.freedesktop.DBus.Properties', 'GetAll',
                                  GLib.Variant('(s)', ('org.mpris.MediaPlayer2',)), None,
@@ -213,8 +277,12 @@ def youtube(bus):
             art = meta.get('mpris:artUrl') or ''
             address = urlparse(meta.get('xesam:url') or '')
             host = address.hostname or ''
-            from_youtube = host in ('youtube.com', 'www.youtube.com', 'm.youtube.com', 'youtu.be')
             if not meta.get('xesam:title'):
+                continue
+            if meta.get('xesam:url'):
+                if address.scheme != 'https' or host not in ('youtube.com', 'www.youtube.com', 'm.youtube.com', 'youtu.be'):
+                    continue
+            elif not youtube_window_matches(bus, name, meta['xesam:title']):
                 continue
             duration = max(0, int(meta.get('mpris:length') or 0) // 1000)
             result = {**absent('youtube'), 'available': True,
@@ -223,13 +291,13 @@ def youtube(bus):
                       'album': meta.get('xesam:album') or '', 'duration_ms': duration,
                       'position_ms': max(0, int(value.get('Position') or 0) // 1000),
                       'rate': float(value.get('Rate') or 1), 'cover': browser_cover(art),
-                      'scope': 'youtube' if youtube_art(art) or from_youtube else 'chrome-session',
+                      'scope': 'youtube',
                       'can_seek': bool(value.get('CanSeek')) and duration > 0,
                       'can_play': bool(value.get('CanPlay') or value.get('CanPause')),
                       '_bus': name, '_track': meta.get('mpris:trackid')}
             result['track_key'] = track_key('youtube', result['title'], result['artist'], result['album'], duration)
             candidates.append(result)
-        except (GLib.Error, ValueError, TypeError):
+        except (GLib.Error, OSError, ValueError, TypeError):
             continue
     previous_bus = read_json(ROOT / 'snapshot.json', {}).get('youtube_bus')
     candidates.sort(key=lambda x: (x['playing'], x['_bus'] == previous_bus), reverse=True)
@@ -249,6 +317,9 @@ def sample(bus, previous=None):
         if player['track_key'] != old.get('track_key'):
             token = token % 999998 + 1
         player['seek_token'] = token
+        if key == 'youtube' and not player['available']:
+            player.update(volume_info([]))
+            continue
         try:
             player.update(volume_info(volume_nodes(bus, key, player.get('_bus'), graph)))
         except (OSError, ValueError, GLib.Error, subprocess.SubprocessError):
@@ -267,6 +338,8 @@ def public(value):
 def control(bus, kind, action, number=None):
     if kind in KINDS and action in ('volume', 'mute'):
         browser = youtube(bus) if kind == 'youtube' else {}
+        if kind == 'youtube' and not browser['available']:
+            raise ValueError('YouTube is not the active Chrome media session')
         nodes = volume_nodes(bus, kind, browser.get('_bus'))
         if action == 'volume':
             if number is None:
@@ -330,8 +403,6 @@ def watch(bus):
             if guard != last_guard:
                 atomic_json(ROOT / 'snapshot.json', guard)
                 last_guard = guard
-            # Position is interpolated on the phone. Send transitions at once
-            # and periodic anchors, instead of persisting an image every second.
             meaningful = {k: v for k, v in public(value).items() if k != 'sampled_at'}
             for key, player in meaningful['players'].items():
                 old = previous.get('players', {}).get(key, {})

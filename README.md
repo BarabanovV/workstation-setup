@@ -10,8 +10,8 @@ The [MIT license](LICENSE) covers this project’s original scripts, layouts and
 
 | Setup | Status |
 | --- | --- |
-| [Setup for Linux](phonebox/linux/README.md) | Tested on Ubuntu GNOME. Three pages and 23 actions. The supplied panel has Russian labels. |
-| [Setup for Windows](phonebox/windows/README.md) | The dedicated Windows layout is awaiting verification on Windows. |
+| [Setup for Linux](phonebox/linux/README.md) | Linux 1.2: dedicated YouTube media, five-second jumps and an animated amber background. Three pages and 23 actions; Russian labels. |
+| [Setup for Windows](phonebox/windows/README.md) | Windows 1.1.1: blinking clock colon and animated amber background. See the Windows guide for its recorded checks. |
 | [Microphone button for Ubuntu](phonebox/linux/examples/microphone/README.md) | A single-page example that also reflects changes made on the PC. |
 
 ## Install
@@ -21,7 +21,7 @@ The [MIT license](LICENSE) covers this project’s original scripts, layouts and
 2. **Build the pages.** Open a terminal in the root of your downloaded or cloned copy of this repository. You need Python 3. Run the remaining commands from `phonebox/linux/`.
 
    ```sh
-   cd phonebox/ubuntu
+   cd phonebox/linux
    python3 build.py
    ```
 
