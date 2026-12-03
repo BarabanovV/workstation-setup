@@ -2,13 +2,13 @@
 
 ## About
 
-**Setup version:** 1.2 · **Tested on:** Ubuntu 26.04.1 LTS · **PhoneBox:** 0.9.32 · **Verified:** 2026-12-03
+**Setup version:** 1.3 · **Tested on:** Ubuntu 26.04.1 LTS · **PhoneBox:** 0.9.32 · **Verified:** 2026-12-03
 
 This landscape layout has three pages. The first puts the clock, player and everyday controls within reach. The second shows a calendar. The third shows which processes are using the PC. The reference setup used a Xiaomi Mi A3 running Android 11 and GNOME Shell 50.1 on Wayland.
 
 ![Home page with a four-tube clock, media card, application shortcuts and system metrics](preview.webp)
 
-The preview renders the 1.2 widgets with sample data. The clock and calendar share the tube artwork and its silhouette mask. The supplied widgets use Russian labels. The Spotify shortcut uses the official white icon on the dark control strip. [Spotify brand assets](https://developer.spotify.com/documentation/design#using-our-logo)
+The preview renders the 1.2 widgets with sample data; version 1.3 also adds a bookmark button beside the YouTube transport controls. The clock and calendar share the tube artwork and its silhouette mask. The supplied widgets use Russian labels. The Spotify shortcut uses the official white icon on the dark control strip. [Spotify brand assets](https://developer.spotify.com/documentation/design#using-our-logo)
 
 The home and calendar pages can use the same flowing amber background as Windows 1.1.1: three pools of light drift and merge over a 60-second loop at 20 fps. It is an animated WebP played by the phone’s existing photo background, with no background process or widget changes. [Animated background](background/amber-flow.webp) · [Static alternative](background/amber.png)
 
@@ -21,7 +21,9 @@ The home and calendar pages can use the same flowing amber background as Windows
 | [Calendar](widgets/calendar.html) | The tubes show today’s day and month. Use the arrows to browse months and tap the tubes to return to the current month. The calendar runs on the phone and requires no calendar account. |
 | Processes | PhoneBox’s built-in process widget occupies the third page. The running OS supplies the process list. Tap the CPU or RAM sort control to change the order. |
 
-The home page uses a 12 × 6 grid. The clock occupies 7 × 4 cells and the player 5 × 4. Below them, controls occupy 10 × 2 cells and metrics 2 × 2. [Widget positions and types](layout.json) · [All 23 shortcuts and their arguments](shortcuts.json)
+The home page uses a 12 × 6 grid. The clock occupies 7 × 4 cells and the player 5 × 4. Below them, controls occupy 10 × 2 cells and metrics 2 × 2. [Widget positions and types](layout.json) · [All 24 shortcuts and their arguments](shortcuts.json)
+
+**Remember a YouTube moment.** The bookmark button saves the current video and playback second to a private Markdown note. One file per video contains its title, channel and timestamped links; repeated taps at the same second do not duplicate the entry. `index.md` lists the saved videos. Notes are ordinary files you can annotate or use with a notes application. This first version saves links, not transcripts. It requires the dedicated YouTube process described below. [Bookmark setup and limits](#optional-youtube-moment-bookmarks)
 
 ## Install
 
@@ -33,9 +35,9 @@ The home page uses a 12 × 6 grid. The clock occupies 7 × 4 cells and the playe
 4. The home and calendar pages use the photo-frame background. For the supplied flowing amber background, put `background/amber-flow.webp` in a permanent folder of its own. Note the previous photo source and folder, then select the new folder in the agent and save. Both pages use **Photo background** with **Dim** at **0%**. Reopen PhoneBox on the phone to refresh its photo list. The agent shares its photo source across pages and photo widgets. To keep an existing photo library private and preserve its configuration, turn off the photo background on the two **new** pages before saving. [Animated background](background/amber-flow.webp) · [Static alternative](background/amber.png)
 5. Save and open the new home page on the phone. The clock and calendar work as soon as the pages are loaded. Set up the desktop handlers below to enable the controls.
 
-### Update an existing Linux 1.1 installation
+### Update an existing Linux 1.1 or 1.2 installation
 
-Keep the current pages, shortcut IDs, local settings and private browser data. Copy the updated `bin/media_bridge.py` and new `bin/youtube-app.py` to the handler directory used by your existing media service. In the page editor, replace only the existing media widget’s HTML with `widgets/media.html`; its `ws11-` bindings are unchanged. Reopen PhoneBox on the phone and check both five-second buttons. Restart only your existing media publisher if you updated its Python handler; keep one publisher running. Do not import a second copy of the complete pages just to update this card.
+Keep the current pages, shortcut IDs, local settings and private browser data. Back up the current media HTML and handlers. Copy `bin/media_bridge.py`, `bin/youtube-app.py`, `bin/youtube_bookmarks.py` and `bin/youtube_sessions.py` to the handler directory used by your existing media service. Preserve a customized state path consistently in all media commands and the publisher. In the page editor, replace only the existing media widget’s HTML with `widgets/media.html`; its existing `ws11-` bindings are unchanged. Run `python3 bindings.py` and review the one new bookmark action, then `python3 bindings.py --apply`. Reopen PhoneBox on the phone and check the five-second and bookmark buttons. Restart only your existing media publisher if you updated its Python handler; keep one publisher running. Do not import a second copy of the complete pages just to update this card.
 
 The animated background and dedicated YouTube process can be enabled separately using the steps below. Before changing the photo source or a desktop entry, preserve its previous value for rollback.
 
@@ -115,7 +117,26 @@ printf 'Exec="%s"\n' "$HOME/.local/share/workstation-setup/phonebox/bin/youtube-
 
 Validate the edited entry with `desktop-file-validate /absolute/path/to/your-youtube.desktop` and run `update-desktop-database "$HOME/.local/share/applications"`. Keep `desktop_ids.youtube-window` or your existing workstation window handler bound to that same entry. Close the old YouTube window and launch the edited icon. The launcher creates the private data directory, opens YouTube in app mode and suppresses first-run/default-browser prompts. Sign in to your existing Google account once in this new window. No cookies or account data are copied from regular Chrome; browser sync is optional. No extra service or browser extension is needed.
 
-**Register shortcuts.** Run `python3 bindings.py` to preview the changes. A fresh agent should show 23 additions prefixed with `ws11-`. Run `python3 bindings.py --apply` to add them. The script checks the agent’s settings version when saving, skips matching shortcuts on subsequent runs, and stops on an ID conflict. To try one shortcut first, follow the [microphone example](examples/microphone/README.md).
+**Register shortcuts.** Run `python3 bindings.py` to preview the changes. A fresh agent should show 24 additions prefixed with `ws11-`. Run `python3 bindings.py --apply` to add them. The script checks the agent’s settings version when saving, skips matching shortcuts on subsequent runs, and stops on an ID conflict. To try one shortcut first, follow the [microphone example](examples/microphone/README.md).
+
+### Optional YouTube moment bookmarks
+
+Enable the dedicated YouTube app above and install all four media handlers in the same directory. With the standard installation, these commands run as your regular user from `phonebox/linux/`:
+
+```sh
+install -m 0755 bin/media_bridge.py bin/youtube-app.py bin/youtube_bookmarks.py bin/youtube_sessions.py "$HOME/.local/share/workstation-setup/phonebox/bin/"
+python3 bindings.py
+python3 bindings.py --apply
+systemctl --user restart ws-phonebox-media-sync.service
+```
+
+Use the name of your existing publisher if you retained a local service. The page must contain the updated `widgets/media.html`. No additional service, browser extension, developer mode or remote debugging is needed. The bookmark handler runs only on a tap.
+
+By default, the first save creates `YouTube/` inside your XDG Documents directory, including localized directory names. To choose another location, set `youtube_bookmarks_dir` in the existing `~/.config/workstation-setup/phonebox/local.json`, preserving its other fields. Use an absolute path or a path beginning with `~/`. Leave the value empty for the default. The folder and new files are created for the current user only. These notes and the browser profile are private data: keep them outside this public checkout and do not add them to Git.
+
+Chrome's MPRIS data does not always contain the page URL. On a tap, [the resolver](bin/youtube_sessions.py) reads the current app-session file already open in the dedicated browser process and checks the selected YouTube page against the media title. It never writes to the browser profile. Multiple matching video IDs, an incomplete file or an unsupported format cause a visible error instead of a guessed link. After a video change the button waits three seconds before becoming available. Retrying can be necessary while Chrome is updating its session. Closed or unrelated app windows are excluded.
+
+The resolver was checked with **Google Chrome 158.0.8127.107**, its **SNSS version 3** app-session format, and **Python 3.14.4**. Chrome session files are an internal format: a future change, including encrypted session files, can disable saving until the resolver is updated. Other Chrome builds and live streams without a seekable duration have not been verified. [Chromium session commands](https://github.com/chromium/chromium/blob/main/components/sessions/core/session_service_commands.cc) · [Navigation serialization](https://github.com/chromium/chromium/blob/main/components/sessions/core/serialized_navigation_entry.cc) · [Session storage format](https://github.com/chromium/chromium/blob/main/components/sessions/core/command_storage_backend.cc)
 
 ## Check
 
@@ -126,6 +147,10 @@ For the animated background, watch the gap between the clock and the app buttons
 For the YouTube card, play a video in the dedicated YouTube window, then play audio on another site. The card must hide the other site’s metadata and disable its controls. Resume YouTube and check that its card returns. Spotify should keep its own metadata and controls. Run `python3 -m unittest discover -s tests -v` from `phonebox/linux/` to check media filtering, command rejection, seek revisions and application volume.
 
 In YouTube, tap each circular **5** button: left rewinds five seconds and right advances five seconds. Three quick forward taps should add fifteen seconds. Near the start or end the target stays within the video. Spotify keeps its previous/next-track buttons. The jumps use the existing guarded seek shortcut, so no additional agent actions are needed.
+
+For bookmarks, keep one dedicated YouTube app window open on a seekable video. Wait three seconds after a video change and tap the bookmark icon. A green message should show the saved time. Open `YouTube/index.md` in your Documents directory, then its video note: the link must identify the current video and include `&t=SECONDSs`. Playback, position and focus should remain unchanged. On a paused video, tapping again at the same second should say the moment is already saved. Add a personal annotation and save a different moment to check that your text remains. Spotify must not show the bookmark button. Unit checks also cover stale card tokens, ambiguous pages, truncated sessions, file collisions, symlinks, duplicate moments and private file permissions.
+
+For publisher diagnostics, use `systemctl --user status ws-phonebox-media-sync.service` and `journalctl --user -u ws-phonebox-media-sync.service -n 30 --no-pager`, substituting your retained service name if needed. Bookmark errors appear on the card. Notes, video URLs and browser session contents are not copied to the diagnostic journal.
 
 With `youtube_data_dir` enabled, play YouTube in the dedicated app and play audio on another site in regular Chrome. The card must stay on YouTube. Pause and resume from the phone and check that regular Chrome is unaffected. Close and reopen the dedicated app from its icon; verify your workstation’s placement and focus rules separately. Run `python3 tests/check_chrome_isolation.py` for an isolated test with two temporary, muted, headless Chrome processes. It exercises real MPRIS selection and playback commands using synthetic media; window-title confirmation is stubbed for the headless fixtures. It does not send controls to your regular players.
 
@@ -146,6 +171,8 @@ node tests/check_media_ui.cjs
 | Dedicated YouTube process, 2 December 2026 | Fourteen unit checks passed. Two temporary, muted Chrome instances exposed independent MPRIS sessions; real pause/play controls and process selection remained independent. In the live panel, PhoneBox play/pause and mute affected only the dedicated YouTube process; other media, audio streams and sinks were unchanged, and the original playback/audio state was restored. The owner confirmed that Duolingo no longer replaces the card and reopening YouTube from the dock preserves sign-in and the assigned Acer workspace. Fresh Ubuntu login and Windows were not tested. |
 | Animated amber background, 3 December 2026 | The Ubuntu agent served the 4,674,136-byte WebP unchanged as `image/webp`. Six successive captures from the physical Mi A3 showed changes in the background between widgets; calendar captures also showed movement. The settings readback differed only in the photo folder; widgets, shortcuts and page background options were retained. |
 | Five-second YouTube jumps, 3 December 2026 | Browser checks covered rapid taps with the SDK’s numeric-command throttle, both video boundaries, cancellation on source/video changes and three widget sizes. The existing guarded seek command is reused. Real taps on the Mi A3 moved the YouTube position by +5,001 ms, −5,000 ms and +14,999 ms for three rapid taps; the original playback position/state was restored. The seek value is quantized to the agent’s configured numeric step, including slider seeks. |
+| YouTube moment bookmarks, 3 December 2026 | Twenty-five Python checks passed, including eleven bookmark/session checks. Browser checks covered the bookmark action/token, a video changing during a press, feedback and controls at three sizes. A real Mi A3 tap saved the current video at 59:40 to a private Markdown note and index. A repeated tap produced the already-saved message without duplicating the moment. The paused playback state and position stayed unchanged. Settings readback confirmed only the media HTML and one new action changed; the existing publisher was reused. |
+| Portable bookmark update, 3 December 2026 | Handler installation and bookmark-only file removal were checked in a temporary directory. A fresh registration planned 24 actions; a normalized second registration added zero. Upgrading the previous 23 definitions added only the bookmark action. Removal preserved an unrelated action, and the built page contained the new button. No live service was stopped for this installation/removal check. |
 | Pending verification | A full installation on a second physical PC, another user’s machine-specific bindings and a fresh Ubuntu login require separate tests. Windows has its own setup and verification record. |
 
 ## Uninstall
@@ -153,6 +180,8 @@ node tests/check_media_ui.cjs
 Delete the imported pages in the editor. Preview `python3 bindings.py --remove`, then run `python3 bindings.py --remove --apply`. If you keep the standalone microphone page, restore its binding with `python3 bindings.py --mic-only --apply`.
 
 To undo only the animated background, restore the previous photo source and folder in the agent, save and reopen PhoneBox on the phone. Keep the existing widgets and shortcuts. After restoring the source, the dedicated animation file and its otherwise empty folder can be removed. The supplied static `amber.png` remains available as an alternative.
+
+To remove only bookmarks, restore the media HTML backed up before the update, remove only `ws11-media-youtube-bookmark` in the agent's shortcut editor, and reopen PhoneBox on the phone. Remove `youtube_bookmarks.py` and `youtube_sessions.py` from your installed handler directory. Remove only `youtube_bookmarks_dir` from `local.json` if you added it. The updated media publisher and other controls can remain. Keep the `YouTube/` notes folder by default. Delete that folder separately only if you intend to discard your saved links and annotations.
 
 For each service you added, run `systemctl --user disable --now NAME.service` with its installed unit name. Remove the corresponding unit files from your user systemd directory and run `systemctl --user daemon-reload`. The handlers are under `~/.local/share/workstation-setup/phonebox/bin/`, app bindings are under `~/.config/workstation-setup/phonebox/`, and media state is under `~/.local/state/workstation-setup/phonebox/media/`. Keep the microphone handler and service if you continue to use the single-page example.
 

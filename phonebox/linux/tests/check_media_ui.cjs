@@ -27,7 +27,7 @@ const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
       const fixture = {mode: 'youtube', selected: 'youtube', players: {}};
       for (const source of ['spotify', 'youtube']) fixture.players[source] = {
         source, available: true, playing: false, position_ms: 30000, duration_ms: 200000, rate: 1,
-        title: 'Test title', artist: 'Test channel', album: '', cover: '', can_seek: true, can_play: true,
+        title: 'Test title', artist: 'Test channel', album: '', cover: '', can_seek: true, can_play: true, can_bookmark: true,
         track_key: source + '-one', seek_token: 17, can_volume: true, volume_percent: 70, muted: false
       };
       const publish = () => page.evaluate(value => {
@@ -36,6 +36,24 @@ const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
       }, {...fixture, sampled_at: ++clock});
       const seekCalls = () => page.evaluate(() => __runs.filter(row => row[0] === 'ws11-media-youtube-seek'));
       const forward = page.locator('[data-skip="5000"]'), back = page.locator('[data-skip="-5000"]');
+      const bookmark = page.locator('#bookmark');
+      await publish();
+      assert(await bookmark.isVisible() && await bookmark.isEnabled());
+      await bookmark.click();
+      assert.deepEqual(await page.evaluate(() => __runs.filter(row => row[0] === 'ws11-media-youtube-bookmark')), [['ws11-media-youtube-bookmark', 17]]);
+      await bookmark.dispatchEvent('pointerdown');
+      fixture.players.youtube.track_key = 'changed-during-bookmark-press';
+      await publish(); await bookmark.dispatchEvent('click');
+      assert.equal(await page.evaluate(() => __runs.filter(row => row[0] === 'ws11-media-youtube-bookmark').length), 1);
+      await page.evaluate(value => __events.push({
+        'media-cards': {data: value, expiresAt: value.sampled_at + 12000},
+        'media-bookmark-result': {data: {ok: true, message: 'Момент 0:30 сохранён', at: value.sampled_at}, expiresAt: value.sampled_at + 4000}
+      }), {...fixture, sampled_at: clock});
+      assert.equal(await page.locator('#message').textContent(), 'Момент 0:30 сохранён');
+      assert.equal(await page.locator('#message').getAttribute('data-ok'), 'true');
+      clock += 5000;
+      await page.evaluate(at => __events.state({ts: at}), clock);
+      assert(await page.locator('#message').isHidden());
       await publish();
       assert(await forward.isVisible() && await back.isVisible());
       assert(await page.locator('[data-action="next"]').isHidden());
@@ -63,6 +81,7 @@ const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
       await publish(); await forward.click(); await forward.click();
       const beforeSwitch = (await seekCalls()).length;
       fixture.mode = 'spotify'; await publish(); await page.waitForTimeout(420);
+      assert(await bookmark.isHidden());
       assert.equal((await seekCalls()).length, beforeSwitch, 'queued seek is cancelled on source switch');
       assert(await forward.isHidden() && await page.locator('[data-action="next"]').isVisible());
       fixture.mode = 'youtube'; fixture.players.youtube.track_key = 'queued-two';
@@ -71,8 +90,9 @@ const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
       fixture.players.youtube.track_key = 'another-video'; fixture.players.youtube.seek_token = 18;
       await publish(); await page.waitForTimeout(420);
       assert.equal((await seekCalls()).length, beforeTrack, 'queued seek is cancelled on video change');
-      fixture.players.youtube.can_seek = false; await publish();
+      fixture.players.youtube.can_seek = false; fixture.players.youtube.can_bookmark = false; await publish();
       assert(await forward.isDisabled() && await back.isDisabled());
+      assert(await bookmark.isDisabled());
       const boxes = await page.locator('button:visible,input:visible').evaluateAll(elements => elements.map(element => {
         const r = element.getBoundingClientRect(); return {x: r.x, y: r.y, right: r.right, bottom: r.bottom};
       }));
@@ -80,6 +100,6 @@ const {chromium} = require(process.env.PLAYWRIGHT_MODULE || 'playwright');
       assert.deepEqual(errors, []);
       await page.close();
     }
-    console.log('PASS: five-second seeks, rapid taps, boundaries, stale commands, Spotify controls and three widget sizes');
+    console.log('PASS: five-second seeks, bookmarks, stale commands, notices, Spotify controls and three widget sizes');
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });

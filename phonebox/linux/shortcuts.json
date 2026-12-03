@@ -19,6 +19,7 @@
   {"id": "ws11-media-spotify-next", "label": "spotify · next", "cmd": "@bin/media_bridge.py", "args": "control spotify next", "toggle": false},
   {"id": "ws11-media-select-youtube", "label": "Выбрать youtube", "cmd": "@bin/media_bridge.py", "args": "select youtube", "toggle": false},
   {"id": "ws11-media-youtube-playpause", "label": "youtube · playpause", "cmd": "@bin/media_bridge.py", "args": "control youtube playpause", "toggle": false},
+  {"id": "ws11-media-youtube-bookmark", "label": "YouTube · запомнить момент", "cmd": "@bin/youtube_bookmarks.py", "args": "save {value}", "toggle": false, "value": {"min": 0, "max": 999999, "step": 1}},
   {"id": "ws11-media-youtube-seek", "label": "youtube · seek", "cmd": "@bin/media_bridge.py", "args": "control youtube seek {value}", "toggle": false, "value": {"min": 0, "max": 1000000, "step": 1e-06}},
   {"id": "ws11-media-youtube-volume", "label": "youtube · volume", "cmd": "@bin/media_bridge.py", "args": "control youtube volume {value}", "toggle": false, "value": {"min": 0, "max": 100, "step": 1}},
   {"id": "ws11-media-youtube-mute", "label": "youtube · mute", "cmd": "@bin/media_bridge.py", "args": "control youtube mute", "toggle": false}

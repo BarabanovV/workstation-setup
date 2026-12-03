@@ -57,8 +57,11 @@ def mode():
     return value if value in KINDS else 'spotify'
 
 
-def track_key(kind, title, artist, album, duration):
-    return hashlib.sha256(json.dumps([kind, title, artist, album, duration],
+def track_key(kind, title, artist, album, duration, identity=None):
+    values = [kind, title, artist, album, duration]
+    if identity is not None:
+        values.append(identity)
+    return hashlib.sha256(json.dumps(values,
                                     ensure_ascii=False).encode()).hexdigest()[:20]
 
 
@@ -293,9 +296,11 @@ def youtube(bus):
                       'rate': float(value.get('Rate') or 1), 'cover': browser_cover(art),
                       'scope': 'youtube',
                       'can_seek': bool(value.get('CanSeek')) and duration > 0,
+                      'can_bookmark': directory is not None and bool(value.get('CanSeek')) and duration > 0,
                       'can_play': bool(value.get('CanPlay') or value.get('CanPause')),
                       '_bus': name, '_track': meta.get('mpris:trackid')}
-            result['track_key'] = track_key('youtube', result['title'], result['artist'], result['album'], duration)
+            result['track_key'] = track_key('youtube', result['title'], result['artist'], result['album'], duration,
+                                            (name, result['_track']))
             candidates.append(result)
         except (GLib.Error, OSError, ValueError, TypeError):
             continue
@@ -317,6 +322,10 @@ def sample(bus, previous=None):
         if player['track_key'] != old.get('track_key'):
             token = token % 999998 + 1
         player['seek_token'] = token
+        player['track_seen_at'] = old.get('track_seen_at') if player['track_key'] == old.get('track_key') else None
+        player['track_seen_at'] = player['track_seen_at'] or int(time.time() * 1000)
+        if key == 'youtube':
+            player['can_bookmark'] = bool(player.get('can_bookmark')) and time.time() * 1000 - player['track_seen_at'] >= 3000
         if key == 'youtube' and not player['available']:
             player.update(volume_info([]))
             continue
@@ -399,7 +408,7 @@ def watch(bus):
         try:
             value = sample(bus, previous)
             guard = {k: value[k] for k in ('selected', 'youtube_bus')} | {
-                'players': {key: {k: p[k] for k in ('track_key', 'seek_token')} for key, p in value['players'].items()}}
+                'players': {key: {k: p[k] for k in ('track_key', 'seek_token', 'track_seen_at')} for key, p in value['players'].items()}}
             if guard != last_guard:
                 atomic_json(ROOT / 'snapshot.json', guard)
                 last_guard = guard

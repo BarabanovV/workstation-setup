@@ -10,7 +10,7 @@ The [MIT license](LICENSE) covers this project’s original scripts, layouts and
 
 | Setup | Status |
 | --- | --- |
-| [Setup for Linux](phonebox/linux/README.md) | Linux 1.2: dedicated YouTube media, five-second jumps and an animated amber background. Three pages and 23 actions; Russian labels. |
+| [Setup for Linux](phonebox/linux/README.md) | Linux 1.3: private YouTube moment bookmarks, dedicated media controls, five-second jumps and an animated amber background. Three pages and 24 actions; Russian labels. |
 | [Setup for Windows](phonebox/windows/README.md) | Windows 1.1.1: blinking clock colon and animated amber background. See the Windows guide for its recorded checks. |
 | [Microphone button for Ubuntu](phonebox/linux/examples/microphone/README.md) | A single-page example that also reflects changes made on the PC. |
 
@@ -38,7 +38,7 @@ The [MIT license](LICENSE) covers this project’s original scripts, layouts and
    python3 bindings.py
    ```
 
-   The last command previews the shortcuts to add. A fresh installation shows 23. Review the list, then run `python3 bindings.py --apply`. Set your two Chrome profile directories and any custom app bindings using the Ubuntu guide above.
+   The last command previews the shortcuts to add. A fresh installation shows 24. Review the list, then run `python3 bindings.py --apply`. Set your two Chrome profile directories and any custom app bindings using the Ubuntu guide above.
 
 ## Check
 
