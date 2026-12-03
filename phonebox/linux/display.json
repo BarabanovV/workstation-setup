@@ -10,5 +10,9 @@
   "standbyGraceSec": 30,
   "keepAwake": false,
   "idleDimMin": 0,
-  "idleReturnSec": 0
+  "idleReturnSec": 0,
+  "wallpaper": {
+    "dim": 0,
+    "blur": 0
+  }
 }
