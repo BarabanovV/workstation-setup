@@ -1,0 +1,9 @@
+{
+  "adb": "/absolute/path/to/adb",
+  "server": "/absolute/path/to/scrcpy-server",
+  "serial": "YOUR_USB_DEVICE_SERIAL",
+  "monitor_connector": "DP-2",
+  "speed": 1,
+  "auto_enter": false,
+  "capture_seconds": 30
+}

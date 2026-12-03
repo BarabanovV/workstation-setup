@@ -1,0 +1,339 @@
+import Clutter from 'gi://Clutter';
+import Gio from 'gi://Gio';
+import GLib from 'gi://GLib';
+import Meta from 'gi://Meta';
+import Shell from 'gi://Shell';
+import St from 'gi://St';
+import * as Main from 'resource:///org/gnome/shell/ui/main.js';
+import * as ModalDialog from 'resource:///org/gnome/shell/ui/modalDialog.js';
+import {DockManager} from 'file:///usr/share/gnome-shell/extensions/ubuntu-dock@ubuntu.com/docking.js';
+import {edgeRect, contains} from './geometry-v6.js';
+
+const NAME = 'io.github.BarabanovV.AndroidMouse';
+const PATH = '/io/github/BarabanovV/AndroidMouse';
+const XML = '<node><interface name="org.gnome.Shell.Extensions.AndroidMouse"><method name="GetStatus"><arg type="s" direction="out"/></method><method name="Leave"/><method name="SetEnabled"><arg type="b" direction="in"/></method><method name="ProbeEscape"><arg type="b" direction="out"/></method><method name="Test"><arg type="b" direction="out"/></method><method name="Reload"><arg type="u" direction="in"/><arg type="b" direction="out"/></method></interface></node>';
+const heldButtons = Clutter.ModifierType.BUTTON1_MASK | Clutter.ModifierType.BUTTON2_MASK |
+    Clutter.ModifierType.BUTTON3_MASK | Clutter.ModifierType.BUTTON4_MASK | Clutter.ModifierType.BUTTON5_MASK;
+
+function summary(values) {
+    if (!values?.length) return null;
+    const sorted = [...values].sort((a, b) => a - b);
+    const n = sorted.length;
+    return {count: n, median_ms: sorted[Math.floor(n / 2)], p95_ms: sorted[Math.floor((n - 1) * .95)], max_ms: sorted[n - 1]};
+}
+
+export class AndroidMouse {
+    constructor() {
+        this._signals = [];
+        this._cooldown = 0;
+        this._buttons = 0;
+        this._sessions = 0;
+        this._escapes = 0;
+        this._events = {};
+        this._rtts = [];
+        this._gaps = [];
+        this._inflight = this._peakInflight = 0;
+        this._motion = [0, 0];
+        this._lastError = '';
+        this._config = {};
+        try { this._init(); }
+        catch (error) { this.destroy(); throw error; }
+    }
+
+    _init() {
+        try {
+            const file = Gio.File.new_for_path(`${GLib.get_user_config_dir()}/workstation-setup/android-mouse.json`);
+            const [ok, data] = file.load_contents(null);
+            if (ok) this._config = JSON.parse(new TextDecoder().decode(data));
+        } catch (error) { console.log(`android-mouse: config unavailable ${error.message}`); }
+        this._armed = Boolean(this._config.auto_enter);
+        this._edge = new St.Widget({name: 'android-mouse-edge', reactive: true, height: 2});
+        Main.layoutManager.addChrome(this._edge, {affectsStruts: false});
+        this._connect(this._edge, 'enter-event', () => { this._schedule(); return Clutter.EVENT_PROPAGATE; });
+        this._connect(this._edge, 'leave-event', () => { this._cancelDwell(); return Clutter.EVENT_PROPAGATE; });
+        this._connect(Main.layoutManager, 'monitors-changed', () => { this._leave(); this._update(); });
+        this._connect(Main.sessionMode, 'updated', () => { if (Main.sessionMode.isLocked) this._leave(); });
+        this._connect(Main.overview, 'showing', () => this._leave());
+        this._subscription = Gio.DBus.session.signal_subscribe(NAME, NAME, 'Stopped', PATH, null,
+            Gio.DBusSignalFlags.NONE, () => this._leave(false));
+        this._api = Gio.DBusExportedObject.wrapJSObject(XML, {
+            GetStatus: () => JSON.stringify({version: 13, armed: this._armed, active: Boolean(this._active), pending: Boolean(this._pending),
+                region: this._rect, monitor: this._monitor ? {index: this._monitor.index, x: this._monitor.x, y: this._monitor.y, width: this._monitor.width, height: this._monitor.height} : null,
+                dock: this._dockRect, pointer: global.get_pointer().slice(0, 2),
+                sessions: this._sessions, escapes: this._escapes, events: this._events, lastMotion: this._lastMotion,
+                hint: this._hintPanel ? {text: this._hint.text, position: this._hintPanel.get_transformed_position(), size: this._hintPanel.get_transformed_size()} : null,
+                layer: this._layer ? {visible: this._layer.visible, mapped: this._layer.mapped, width: this._layer.width, height: this._layer.height} : null,
+                timing: {rtt: summary(this._rtts), motion_gaps: summary(this._gaps), peak_inflight: this._peakInflight},
+                error: this._lastError}),
+            Leave: () => this._leave(),
+            SetEnabled: enabled => { this._armed = enabled; if (!enabled) this._leave(); this._update(); },
+            ProbeEscape: () => {
+                if (this._active || this._pending || this._escapeAction) return false;
+                this._grabEscape();
+                this._deadline = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 3000, () => {
+                    this._deadline = 0; this._leave(); return GLib.SOURCE_REMOVE;
+                });
+                return true;
+            },
+            TestAsync: async (_parameters, invocation) => {
+                try { await this._begin(true); invocation.return_value(new GLib.Variant('(b)', [Boolean(this._active)])); }
+                catch (error) { invocation.return_dbus_error('org.gnome.Shell.Extensions.AndroidMouse.Error', error.message); }
+            },
+            ReloadAsync: async ([version], invocation) => {
+                try { await this._reload(version); invocation.return_value(new GLib.Variant('(b)', [true])); }
+                catch (error) { invocation.return_dbus_error('org.gnome.Shell.Extensions.AndroidMouse.Error', error.message); }
+            },
+        });
+        this._api.export(Gio.DBus.session, '/org/gnome/Shell/Extensions/AndroidMouse');
+        this._update();
+    }
+
+    _connect(object, signal, callback) {
+        this._signals.push([object, object.connect(signal, callback)]);
+    }
+
+    _call(method, parameters = null) {
+        return new Promise((resolve, reject) => Gio.DBus.session.call(NAME, PATH, NAME, method,
+            parameters, null, Gio.DBusCallFlags.NONE, method === 'Begin' ? 6500 : 1000, null,
+            (connection, result) => { try { resolve(connection.call_finish(result)); } catch (error) { reject(error); } }));
+    }
+
+    _seat() { return global.stage.get_context().get_backend().get_default_seat(); }
+
+    _grabEscape() {
+        this._escapeAction = global.display.grab_accelerator('Escape', Meta.KeyBindingFlags.NONE);
+        if (!this._escapeAction) throw new Error('Independent Escape binding is unavailable; capture refused');
+        this._escapeName = Meta.external_binding_name_for_action(this._escapeAction);
+        Main.wm.allowKeybinding(this._escapeName, Shell.ActionMode.ALL);
+        this._escapeSignal = global.display.connect('accelerator-activated', (_display, action) => {
+            if (action === this._escapeAction) { this._escapes++; this._leave(); }
+        });
+    }
+
+    async _reload(version) {
+        if (!Number.isInteger(version) || version < 1 || version > 99) throw new Error('Unsupported controller revision');
+        const path = `${GLib.get_user_data_dir()}/gnome-shell/extensions/android-mouse@workstation-setup/control-v${version}.js`;
+        const {AndroidMouse: Controller} = await import(`file://${path}`);
+        const state = Main.extensionManager.lookup('android-mouse@workstation-setup')?.stateObj;
+        if (!state || state._controller !== this) throw new Error('Android Mouse is not the active controller');
+        const previous = this.constructor;
+        this._return = null;
+        state.disable();
+        try { state._controller = new Controller(); }
+        catch (error) { state._controller = new previous(); throw error; }
+        state.enable = function () { this._controller = new Controller(); };
+    }
+
+    _update() {
+        if (this._destroyed) return;
+        const index = global.backend.get_monitor_manager().get_monitor_for_connector(this._config.monitor_connector || 'DP-2');
+        this._monitor = Main.layoutManager.monitors.find(m => m.index === index);
+        const dock = DockManager.getDefault()?.getDockByMonitor(index);
+        if (dock?._box !== this._dockActor) {
+            if (this._dockActor && this._dockSignal) this._dockActor.disconnect(this._dockSignal);
+            this._dockActor = dock?._box;
+            this._dockSignal = this._dockActor?.connect('notify::allocation', () => this._update());
+        }
+        this._dockRect = null;
+        if (this._dockActor) {
+            const [x, y] = this._dockActor.get_transformed_position();
+            const [width, height] = this._dockActor.get_transformed_size();
+            this._dockRect = {x, y, width, height};
+        }
+        this._rect = index === Main.layoutManager.primaryIndex ? edgeRect(this._monitor, this._dockRect) : null;
+        if (this._rect) {
+            this._edge.set_position(this._rect.x, this._rect.y);
+            this._edge.set_size(this._rect.width, this._rect.height);
+        }
+        this._edge.visible = this._armed && Boolean(this._rect) && !this._active;
+    }
+
+    _cancelDwell() {
+        if (this._dwell) GLib.source_remove(this._dwell);
+        this._dwell = 0;
+    }
+
+    _schedule() {
+        this._cancelDwell();
+        if (!this._armed || this._active || this._pending || this._starting || this._destroyed || Main.sessionMode.isLocked || Main.overview.visible ||
+            GLib.get_monotonic_time() < this._cooldown || (global.get_pointer()[2] & heldButtons)) return;
+        this._dwell = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 120, () => {
+            this._dwell = 0;
+            const [x, y, modifiers] = global.get_pointer();
+            if (contains(this._rect, x, y) && !(modifiers & heldButtons)) this._begin();
+            return GLib.SOURCE_REMOVE;
+        });
+    }
+
+    async _begin(test = false) {
+        if (this._pending || this._starting || this._active || this._destroyed) return;
+        this._starting = true;
+        this._pending = true;
+        try {
+            const duration = test ? 3 : Math.trunc(Math.min(60, Math.max(3, Number(this._config.capture_seconds) || 30)));
+            const [x, y] = global.get_pointer();
+            this._return = test ? [x, y] : [x, this._monitor.y + this._monitor.height - 24];
+            this._anchor = [Math.round(this._monitor.x + this._monitor.width / 2), Math.round(this._monitor.y + this._monitor.height / 2)];
+            this._layer = new ModalDialog.ModalDialog({shellReactive: true, shouldFadeIn: false, shouldFadeOut: false, destroyOnClose: false});
+            const label = new St.Label({text: 'Android Mouse · подключение… Esc — назад', style: 'padding: 10px 16px; border-radius: 12px; color: #ffe4c2; background-color: rgba(32,25,20,0.94);'});
+            this._layer.add_child(label);
+            this._hint = this._hintPanel = label;
+            this._grabEscape();
+            this._grab = this._layer.open();
+            if (!this._grab)
+                throw new Error('GNOME did not grant the mouse and Escape key grab');
+            this._layer.dialogLayout.opacity = 0;
+            label.ensure_style();
+            const [, naturalWidth] = label.get_preferred_width(-1);
+            const width = Math.min(naturalWidth, this._monitor.width - 32);
+            const [, height] = label.get_preferred_height(width);
+            label.set_size(width, height);
+            label.set_position(this._monitor.x + this._monitor.width - width - 16, this._rect.y - height - 16);
+            this._buttons = 0;
+            this._motion = [0, 0];
+            this._eventSignal = this._layer.connect('event', (_actor, event) => {
+                try { return this._event(event); }
+                catch (error) { this._lastError = error.message; this._leave(); return Clutter.EVENT_STOP; }
+            });
+            this._layer.cursor_type = Clutter.CursorType.NONE;
+            this._seat().warp_pointer(...this._anchor);
+            this._edge.hide();
+            this._deadline = GLib.timeout_add(GLib.PRIORITY_DEFAULT, duration * 1000, () => {
+                this._deadline = 0; this._leave(); return GLib.SOURCE_REMOVE;
+            });
+            await this._call('Begin', new GLib.Variant('(u)', [duration]));
+            if (!this._pending || this._destroyed || Main.sessionMode.isLocked) {
+                this._call('End').catch(() => {});
+                return;
+            }
+            this._active = true;
+            this._sessions++;
+            label.text = 'Android Mouse · Esc — вернуться';
+            this._heartbeat = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 500, () => {
+                this._call('Heartbeat').then(value => { if (!value.unpack()[0]) this._leave(false); }).catch(() => this._leave(false));
+                return this._active ? GLib.SOURCE_CONTINUE : GLib.SOURCE_REMOVE;
+            });
+            this._lastError = '';
+            console.log('android-mouse: pointer handed to Android');
+        } catch (error) {
+            this._lastError = error.message;
+            this._leave();
+            this._cooldown = GLib.get_monotonic_time() + 5000000;
+            if (!this._destroyed) Main.notifyError('Android Mouse', error.message);
+        } finally { this._pending = false; this._starting = false; }
+    }
+
+    _send(dx = 0, dy = 0, wheel = 0, pan = 0) {
+        const start = GLib.get_monotonic_time() / 1000;
+        this._inflight++;
+        this._peakInflight = Math.max(this._peakInflight, this._inflight);
+        if (dx || dy) {
+            const gap = start - (this._lastSent || start);
+            if (gap > 0 && gap < 100) { this._gaps.push(gap); if (this._gaps.length > 512) this._gaps.shift(); }
+            this._lastSent = start;
+        }
+        this._call('Input', new GLib.Variant('(iiiiu)', [dx, dy, wheel, pan, this._buttons]))
+            .then(() => { this._inflight--; this._rtts.push(GLib.get_monotonic_time() / 1000 - start); if (this._rtts.length > 512) this._rtts.shift(); })
+            .catch(error => { this._inflight--; if (!this._destroyed) { this._lastError = error.message; this._leave(); } });
+    }
+
+    _flush() {
+        if (this._motionTimer) GLib.source_remove(this._motionTimer);
+        this._motionTimer = 0;
+        const dx = Math.round(this._motion[0]), dy = Math.round(this._motion[1]);
+        if (dx || dy) this._send(dx, dy);
+        this._motion[0] -= dx;
+        this._motion[1] -= dy;
+    }
+
+    _event(event) {
+        if (!this._active && !this._pending) return Clutter.EVENT_PROPAGATE;
+        const type = event.type();
+        this._events[type] = (this._events[type] || 0) + 1;
+        if (type === Clutter.EventType.ENTER || type === Clutter.EventType.LEAVE) return Clutter.EVENT_PROPAGATE;
+        if (type === Clutter.EventType.KEY_PRESS && event.get_key_symbol() === Clutter.KEY_Escape) {
+            this._leave();
+            return Clutter.EVENT_STOP;
+        }
+        if (!this._active) return Clutter.EVENT_STOP;
+        if (type === Clutter.EventType.MOTION) {
+            const [x, y] = event.get_coords();
+            const speed = Math.max(.2, Math.min(3, this._config.speed || 1));
+            const dx = (x - this._anchor[0]) * speed, dy = (y - this._anchor[1]) * speed;
+            this._lastMotion = {x, y, dx, dy};
+            if (Math.abs(dx) + Math.abs(dy) > .00001) {
+                this._motion[0] = Math.max(-30000, Math.min(30000, this._motion[0] + dx));
+                this._motion[1] = Math.max(-30000, Math.min(30000, this._motion[1] + dy));
+                this._seat().warp_pointer(...this._anchor);
+                if (!this._motionTimer) this._motionTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 8, () => { this._motionTimer = 0; this._flush(); return GLib.SOURCE_REMOVE; });
+            }
+        } else if (type === Clutter.EventType.BUTTON_PRESS || type === Clutter.EventType.BUTTON_RELEASE) {
+            this._flush();
+            const bit = {1: 1, 2: 4, 3: 2, 8: 8, 9: 16}[event.get_button()] || 0;
+            if (type === Clutter.EventType.BUTTON_PRESS) this._buttons |= bit; else this._buttons &= ~bit;
+            this._send();
+        } else if (type === Clutter.EventType.SCROLL) {
+            this._flush();
+            const direction = event.get_scroll_direction();
+            let wheel = 0, pan = 0;
+            if (direction === Clutter.ScrollDirection.UP) wheel = 1;
+            else if (direction === Clutter.ScrollDirection.DOWN) wheel = -1;
+            else if (direction === Clutter.ScrollDirection.LEFT) pan = -1;
+            else if (direction === Clutter.ScrollDirection.RIGHT) pan = 1;
+            else {
+                const [dx, dy] = event.get_scroll_delta();
+                this._scroll = [(this._scroll?.[0] || 0) + dx, (this._scroll?.[1] || 0) - dy];
+                pan = Math.trunc(this._scroll[0]); wheel = Math.trunc(this._scroll[1]);
+                this._scroll[0] -= pan; this._scroll[1] -= wheel;
+            }
+            if (wheel || pan) this._send(0, 0, Math.max(-127, Math.min(127, wheel)), Math.max(-127, Math.min(127, pan)));
+        }
+        return Clutter.EVENT_STOP;
+    }
+
+    _leave(stopRemote = true) {
+        this._cancelDwell();
+        this._pending = false;
+        this._active = false;
+        this._cooldown = GLib.get_monotonic_time() + 750000;
+        if (this._eventSignal) this._layer?.disconnect(this._eventSignal);
+        this._eventSignal = 0;
+        for (const key of ['_heartbeat', '_motionTimer', '_deadline']) {
+            if (this[key]) GLib.source_remove(this[key]);
+            this[key] = 0;
+        }
+        this._motion = [0, 0];
+        if (this._escapeSignal) global.display.disconnect(this._escapeSignal);
+        this._escapeSignal = 0;
+        if (this._escapeAction) global.display.ungrab_accelerator(this._escapeAction);
+        this._escapeAction = 0;
+        if (this._escapeName) Main.wm.allowKeybinding(this._escapeName, Shell.ActionMode.NONE);
+        this._escapeName = null;
+        if (this._cursorHidden) this._tracker.uninhibit_cursor_visibility();
+        this._cursorHidden = false;
+        if (this._grab) this._layer.close();
+        this._grab = null;
+        this._layer?.destroy();
+        this._layer = null;
+        this._hint = this._hintPanel = null;
+        const point = this._return;
+        this._return = null;
+        if (point) {
+            try { this._seat().warp_pointer(...point); }
+            catch (error) { this._lastError = error.message; }
+        }
+        if (stopRemote) this._call('End').catch(() => {});
+        if (!this._destroyed) this._update();
+    }
+
+    destroy() {
+        this._destroyed = true;
+        this._leave();
+        if (this._dockActor && this._dockSignal) this._dockActor.disconnect(this._dockSignal);
+        for (const [object, id] of this._signals) object.disconnect(id);
+        if (this._subscription) Gio.DBus.session.signal_unsubscribe(this._subscription);
+        this._api?.unexport();
+        if (this._edge) Main.layoutManager.removeChrome(this._edge);
+        this._edge?.destroy();
+    }
+}

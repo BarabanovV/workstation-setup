@@ -1,0 +1,9 @@
+{
+  "uuid": "android-mouse@workstation-setup",
+  "name": "Android Mouse Edge",
+  "description": "USB mouse handoff from the bottom-right gap beside Ubuntu Dock to Android. Return through the phone top edge or Escape. Experimental safety deadlines remain enabled.",
+  "shell-version": [
+    "50"
+  ],
+  "version": 13
+}

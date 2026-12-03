@@ -1,0 +1,16 @@
+[Unit]
+Description=Forward the Ubuntu mouse to Android over USB on request
+After=graphical-session.target
+PartOf=graphical-session.target
+
+[Service]
+Type=dbus
+BusName=io.github.BarabanovV.AndroidMouse
+ExecStart=/usr/bin/python3 %h/.local/share/workstation-setup/android-mouse/bin/android_mouse.py serve
+Restart=on-failure
+RestartSec=2
+KillMode=process
+TimeoutStopSec=10
+
+[Install]
+WantedBy=graphical-session.target

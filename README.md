@@ -2,7 +2,7 @@
 
 ## About
 
-Turn a spare Android phone into a desk panel for a dual-boot PC. The Ubuntu layout puts a clock, media controls, microphone status and system metrics on the first page. Swipe to the calendar or the process list. Each operating system keeps its own layout and shortcuts.
+Reproducible components for a personal workstation. The PhoneBox setup turns a spare Android phone into a desk panel: a clock, media controls, microphone status and system metrics, with a calendar and process list on separate pages. Each operating system keeps its own layout and shortcuts. An independent experimental Ubuntu component hands the mouse to Android from the screen edge.
 
 Thank you to the creator and contributors of **PhoneBox** for the Android app, desktop agent, editor and widget system. This repository supplies the layouts, artwork, action handlers and setup instructions. Each operating system has its own setup version and test record. [Original PhoneBox project](https://github.com/ersinkoc/phonebox)
 
@@ -13,8 +13,11 @@ The [MIT license](LICENSE) covers this project’s original scripts, layouts and
 | [Setup for Linux](phonebox/linux/README.md) | Linux 1.3: private YouTube moment bookmarks, dedicated media controls, five-second jumps and an animated amber background. Three pages and 24 actions; Russian labels. |
 | [Setup for Windows](phonebox/windows/README.md) | Windows 1.1.1: blinking clock colon and animated amber background. See the Windows guide for its recorded checks. |
 | [Microphone button for Ubuntu](phonebox/linux/examples/microphone/README.md) | A single-page example that also reflects changes made on the PC. |
+| [Android mouse from Ubuntu](ubuntu/android-mouse/README.md) | Experimental: bottom-right entry to Android, top-edge/Escape return. Bounded live input and release checks passed; the owner accepted the core handoff. Fine-motion tuning and fresh-login acceptance remain separate checks. |
 
 ## Install
+
+For the independent mouse handoff, follow [Android Mouse installation](ubuntu/android-mouse/README.md#install). The steps below install the PhoneBox panel.
 
 1. **Connect the phone.** If it already displays a panel from your Ubuntu PhoneBox 0.9.32 agent, continue with step 2. For a new setup, enable USB debugging on Android, connect a USB data cable and authorize the PC on the phone. Download the official `setup.sh` and run `bash ./setup.sh --version 0.9.32` from its download directory as your regular user. Choose to install the Android app and start the agent at login. Open `http://127.0.0.1:8765` on the PC. [PhoneBox 0.9.32 installer](https://raw.githubusercontent.com/ersinkoc/phonebox/v0.9.32/setup.sh) · [Upstream setup guide, including Wi-Fi pairing](https://github.com/ersinkoc/phonebox/blob/v0.9.32/docs/SETUP.md)
 
