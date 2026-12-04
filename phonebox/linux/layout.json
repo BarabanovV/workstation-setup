@@ -1,8 +1,8 @@
 [
   {
     "id": "ws11-home",
-    "title": "Ubuntu · Музыка",
-    "icon": "🎵",
+    "title": "Ubuntu Home",
+    "icon": "🏠",
     "enabled": true,
     "photoBg": {
       "enabled": true,

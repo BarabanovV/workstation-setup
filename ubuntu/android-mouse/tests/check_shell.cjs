@@ -22,7 +22,12 @@ function fixture() {
         ExtensionState: {ACTIVE: 1},
         Shell: {ActionMode: {POPUP: 1, ALL: 255, NONE: 0}},
         Meta: {KeyBindingFlags: {NONE: 0}, external_binding_name_for_action: action => 'external-' + action},
-        St: {Widget: class {add_child() {} destroy() {} connect(_signal, fn) { const id = next++; signals.set(id, fn); return id; } disconnect(id) { signals.delete(id); }}, Label: class {set_position() {} set_size() {} ensure_style() {} get_preferred_width() {return [0, 320];} get_preferred_height() {return [0, 42];}}},
+        St: {Widget: class {add_child() {} destroy() {} connect(_signal, fn) { const id = next++; signals.set(id, fn); return id; } disconnect(id) { signals.delete(id); }}, DrawingArea: class {
+            connect(name, fn) { assert.equal(name, 'repaint'); this.paint = fn; }
+            set_position(...position) { this.position = position; }
+            set_size(...size) { this.size = size; }
+            queue_repaint() { this.queued = true; }
+        }},
         Main: {extensionManager: {}, sessionMode: {isLocked: false}, overview: {visible: false}, uiGroup: {add_child() {}},
             pushModal() { grabs++; return {get_seat_state: () => 3}; }, popModal() { grabs--; }, notifyError() {},
             layoutManager: {removeChrome() {}}, wm: {allowKeybinding() {}}},
@@ -42,7 +47,7 @@ function fixture() {
     }};
     context.global.stage.get_context = () => ({get_backend: () => ({get_default_seat: () => ({warp_pointer: (x, y) => pointer = [x, y, 0]})})});
     delete context.global.backend.get_default_seat;
-    vm.runInContext(source('geometry-v6.js') + '\n' + source('control-v17.js') + '\nthis.Controller = AndroidMouse;', context);
+    vm.runInContext(source('geometry-v6.js') + '\n' + source('control-v18.js') + '\nthis.Controller = AndroidMouse;', context);
     const c = Object.create(context.Controller.prototype);
     Object.assign(c, {_signals: [], _motion: [0, 0], _config: {}, _sessions: 0, _cooldown: 0, _armed: true, _events: {}, _rtts: [], _gaps: [], _inflight: 0, _peakInflight: 0,
         _monitor: {x: 0, y: 0, width: 2560, height: 1440}, _rect: {x: 0, y: 1438, width: 800, height: 2},
@@ -108,6 +113,10 @@ function fixture() {
     {
         const f = fixture(); await f.c._begin();
         assert.equal(f.hidden(), 0); assert.equal(f.grabs(), 1);
+        assert.deepEqual(f.c._hint.size, [36, 36]);
+        assert.deepEqual(f.c._hint.position, [2508, 1386]);
+        assert.equal(f.c._hint.queued, true);
+        assert.equal(f.c._hint.text, undefined);
         const center = f.pointer();
         f.c._event({type: () => 2, get_coords: () => [center[0] + 30, center[1] - 20]}); f.c._flush();
         f.c._event({type: () => 3, get_button: () => 1});
@@ -116,6 +125,7 @@ function fixture() {
         assert.equal(f.c._event({type: () => 1, get_key_symbol: () => 65}), true);
         f.c._event({type: () => 1, get_key_symbol: () => 27});
         assert.equal(f.hidden(), 0); assert.equal(f.grabs(), 0); assert.equal(f.signals.size, 0); assert.equal(f.timers.size, 0);
+        assert.equal(f.c._hint, null);
         assert.deepEqual(f.pointer().slice(0, 2), [100, 1416]);
         assert(f.calls.some(([name]) => name === 'End'));
     }

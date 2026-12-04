@@ -2,9 +2,9 @@
 
 ## About
 
-**Experimental 0.1, controller revision 17.** Move the PC mouse to the bottom-right edge of the primary monitor, in the gap after Ubuntu Dock. The pointer is handed to Android over authorized USB. This is independent of PhoneBox and works at the Android mouse-input level.
+**Experimental 0.1, controller revision 18.** Move the PC mouse to the bottom-right edge of the primary monitor, in the gap after Ubuntu Dock. The pointer is handed to Android over authorized USB. This is independent of PhoneBox and works at the Android mouse-input level.
 
-The handoff hint reads **Android Mouse · Esc — вернуться**. It sits at the bottom right of the primary monitor, sixteen logical pixels above the entry strip and sixteen pixels from the right edge. The native modal keeps input routing; its central visual panel is transparent, so the hint does not cover the middle of the desktop.
+A 36 × 36 logical pixel Android icon appears in gray during handoff and turns green when Android has control. It disappears on return. It sits at the bottom right of the primary monitor, sixteen logical pixels above the entry strip and sixteen pixels from the right edge. The native modal keeps input routing; its central visual panel is transparent, so the hint does not cover the middle of the desktop.
 
 Entry geometry is refreshed when GNOME startup finishes and when Ubuntu Dock becomes active, including when the dock loads after this extension. Destroyed dock actors are detached before later cleanup or rebinding.
 
@@ -48,13 +48,13 @@ tar -xzf /tmp/scrcpy-linux-x86_64-v5.0.1.tar.gz -C "$HOME/.local/share"
 
 If you use another architecture, obtain its compatible 5.0.1 build from upstream and verify it separately. The control protocol is pinned to 5.0.1. Use the same ADB server as your existing phone integration; do not kill that server to install this component. [Official release](https://github.com/Genymobile/scrcpy/releases/tag/v5.0.1)
 
-Install the files as your regular user. For an upgrade, return to Ubuntu with Escape and back up this component's existing files first. Install both the service code and extension together. The restart below loads the new service methods. Use the activation step below to load revision 17 in the current desktop session.
+Install the files as your regular user. For an upgrade, return to Ubuntu with Escape and back up this component's existing files first. Install both the service code and extension together. The restart below loads the new service methods. Use the activation step below to load revision 18 in the current desktop session.
 
 ```sh
 install -d "$HOME/.local/share/workstation-setup/android-mouse/bin" "$HOME/.config/systemd/user" "$HOME/.config/workstation-setup" "$HOME/.local/share/gnome-shell/extensions/android-mouse@workstation-setup"
 install -m 0755 bin/android_mouse.py "$HOME/.local/share/workstation-setup/android-mouse/bin/"
 install -m 0644 extension/*.js extension/metadata.json "$HOME/.local/share/gnome-shell/extensions/android-mouse@workstation-setup/"
-install -m 0644 activate.js "$HOME/.local/share/gnome-shell/apply-android-mouse-v17.js"
+install -m 0644 activate.js "$HOME/.local/share/gnome-shell/apply-android-mouse-v18.js"
 install -m 0644 systemd/ws-android-mouse.service "$HOME/.config/systemd/user/"
 if [ ! -e "$HOME/.config/workstation-setup/android-mouse.json" ]; then
     install -m 0600 local.example.json "$HOME/.config/workstation-setup/android-mouse.json"
@@ -71,7 +71,7 @@ systemctl --user restart ws-android-mouse.service
 For the first activation without logging out, open **Alt+F2 → lg → Enter** and run this in Looking Glass, then press Escape to close the console:
 
 ```js
-await (await import('file://' + (await import('gi://GLib')).default.get_user_data_dir() + '/gnome-shell/apply-android-mouse-v17.js')).apply()
+await (await import('file://' + (await import('gi://GLib')).default.get_user_data_dir() + '/gnome-shell/apply-android-mouse-v18.js')).apply()
 ```
 
 The apply helper enables only this extension and preserves the other enabled extensions. With the example configuration, automatic entry stays off until you enable it explicitly. Normal GNOME extension loading is used on subsequent logins. Replacing JavaScript files does not hot-reload an already imported module; use a new module revision or a later login when updating a loaded experimental build.
@@ -131,7 +131,7 @@ systemctl --user enable --now ws-android-mouse.service
 gnome-extensions enable android-mouse@workstation-setup
 ```
 
-Both the private flag and enabled service are needed. Changing the JSON takes effect when the controller is recreated or at the next login. After the next normal login, `systemctl --user is-enabled ws-android-mouse.service` should print `enabled`, and `is-active` should print `active`. The GNOME GetStatus command above should report `version: 17`, `armed: true` and a populated `region` after Ubuntu Dock appears. Repeat the physical entry and return checks; these status fields alone do not prove the full cycle. `capture_seconds` defaults to 30 and is limited to 3–60.
+Both the private flag and enabled service are needed. Changing the JSON takes effect when the controller is recreated or at the next login. After the next normal login, `systemctl --user is-enabled ws-android-mouse.service` should print `enabled`, and `is-active` should print `active`. The GNOME GetStatus command above should report `version: 18`, `armed: true` and a populated `region` after Ubuntu Dock appears. Repeat the physical entry and return checks; these status fields alone do not prove the full cycle. `capture_seconds` defaults to 30 and is limited to 3–60.
 
 For emergency release from a separate terminal:
 
@@ -140,6 +140,8 @@ gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell/Exten
 gnome-extensions disable android-mouse@workstation-setup
 systemctl --user stop ws-android-mouse.service
 ```
+
+**Revision 18, 4 December 2026.** A bounded GNOME test reported the same 36 × 36 icon bounds during connection and active control. Escape released the mouse on both sides and cleared the icon. No fresh login was tested.
 
 **Revision 17, 4 December 2026.** Test entry from both sides of the strip, move horizontally across Android, then return through the top. Check the corresponding desktop position and watch for transient system bars for two seconds. Verify Escape separately. Thirteen Python tests and the Node checks passed. Two of three bounded GNOME runs with synthetic motion and a physical Mi A3 returned at the expected horizontal position. In the third, the sampled position was 19 logical pixels left of the expected point. Neither system bar appeared in the three post-return compositor samples. The owner reported satisfactory initial use. A fresh login is still untested.
 
@@ -157,6 +159,7 @@ systemctl --user disable --now ws-android-mouse.service
 rm -f "$HOME/.config/systemd/user/ws-android-mouse.service"
 systemctl --user daemon-reload
 rm -rf "$HOME/.local/share/gnome-shell/extensions/android-mouse@workstation-setup"
+rm -f "$HOME/.local/share/gnome-shell/apply-android-mouse-v18.js"
 rm -f "$HOME/.local/share/gnome-shell/apply-android-mouse-v17.js"
 rm -f "$HOME/.local/share/gnome-shell/apply-android-mouse-v15.js"
 rm -rf "$HOME/.local/share/workstation-setup/android-mouse"

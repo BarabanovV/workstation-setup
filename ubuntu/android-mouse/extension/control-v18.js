@@ -16,6 +16,33 @@ const XML = '<node><interface name="org.gnome.Shell.Extensions.AndroidMouse"><me
 const heldButtons = Clutter.ModifierType.BUTTON1_MASK | Clutter.ModifierType.BUTTON2_MASK |
     Clutter.ModifierType.BUTTON3_MASK | Clutter.ModifierType.BUTTON4_MASK | Clutter.ModifierType.BUTTON5_MASK;
 
+function drawAndroid(cr, active) {
+    cr.arc(18, 18, 17.5, 0, 2 * Math.PI);
+    cr.setSourceRGBA(.055, .085, .10, .94);
+    cr.fillPreserve();
+    cr.setSourceRGBA(1, 1, 1, .22);
+    cr.setLineWidth(1);
+    cr.stroke();
+
+    if (active) cr.setSourceRGB(.32, .93, .60);
+    else cr.setSourceRGB(.66, .72, .75);
+    cr.setLineWidth(1.65);
+    for (const side of [-1, 1]) {
+        cr.moveTo(18 + side * 5.5, 15);
+        cr.lineTo(18 + side * 8, 10.5);
+        cr.stroke();
+        cr.arc(18 + side * 8, 10.5, .825, 0, 2 * Math.PI);
+        cr.fill();
+    }
+    cr.arc(18, 24, 11.5, Math.PI, 2 * Math.PI);
+    cr.fill();
+    cr.setSourceRGB(.055, .085, .10);
+    for (const x of [12.75, 23.25]) {
+        cr.arc(x, 19.5, 1.45, 0, 2 * Math.PI);
+        cr.fill();
+    }
+}
+
 function summary(values) {
     if (!values?.length) return null;
     const sorted = [...values].sort((a, b) => a - b);
@@ -62,11 +89,11 @@ export class AndroidMouse {
         this._subscription = Gio.DBus.session.signal_subscribe(NAME, NAME, 'Stopped', PATH, null,
             Gio.DBusSignalFlags.NONE, (_bus, _sender, _path, _iface, _signal, params) => this._stopped(params));
         this._api = Gio.DBusExportedObject.wrapJSObject(XML, {
-            GetStatus: () => JSON.stringify({version: 17, armed: this._armed, active: Boolean(this._active), pending: Boolean(this._pending),
+            GetStatus: () => JSON.stringify({version: 18, armed: this._armed, active: Boolean(this._active), pending: Boolean(this._pending),
                 region: this._rect, monitor: this._monitor ? {index: this._monitor.index, x: this._monitor.x, y: this._monitor.y, width: this._monitor.width, height: this._monitor.height} : null,
                 dock: this._dockRect, pointer: global.get_pointer().slice(0, 2),
                 sessions: this._sessions, escapes: this._escapes, events: this._events, lastMotion: this._lastMotion,
-                hint: this._hintPanel ? {text: this._hint.text, position: this._hintPanel.get_transformed_position(), size: this._hintPanel.get_transformed_size()} : null,
+                hint: this._hint ? {icon: 'android', state: this._active ? 'active' : 'connecting', position: this._hint.get_transformed_position(), size: this._hint.get_transformed_size()} : null,
                 layer: this._layer ? {visible: this._layer.visible, mapped: this._layer.mapped, width: this._layer.width, height: this._layer.height} : null,
                 timing: {rtt: summary(this._rtts), motion_gaps: summary(this._gaps), peak_inflight: this._peakInflight},
                 error: this._lastError}),
@@ -223,20 +250,24 @@ export class AndroidMouse {
             this._return = test ? [x, y] : [x, this._monitor.y + this._monitor.height - 24];
             this._anchor = [Math.round(this._monitor.x + this._monitor.width / 2), Math.round(this._monitor.y + this._monitor.height / 2)];
             this._layer = new ModalDialog.ModalDialog({shellReactive: true, shouldFadeIn: false, shouldFadeOut: false, destroyOnClose: false});
-            const label = new St.Label({text: 'Android Mouse · подключение… Esc — назад', style: 'padding: 10px 16px; border-radius: 12px; color: #ffe4c2; background-color: rgba(32,25,20,0.94);'});
-            this._layer.add_child(label);
-            this._hint = this._hintPanel = label;
+            const icon = new St.DrawingArea({reactive: false, accessible_name: 'Android Mouse'});
+            icon.connect('repaint', area => {
+                const cr = area.get_context();
+                try {
+                    const [width, height] = area.get_surface_size();
+                    cr.scale(width / 36, height / 36);
+                    drawAndroid(cr, this._active);
+                } finally { cr.$dispose(); }
+            });
+            this._layer.add_child(icon);
+            this._hint = icon;
             this._grabEscape();
             this._grab = this._layer.open();
             if (!this._grab)
                 throw new Error('GNOME did not grant the mouse and Escape key grab');
             this._layer.dialogLayout.opacity = 0;
-            label.ensure_style();
-            const [, naturalWidth] = label.get_preferred_width(-1);
-            const width = Math.min(naturalWidth, this._monitor.width - 32);
-            const [, height] = label.get_preferred_height(width);
-            label.set_size(width, height);
-            label.set_position(this._monitor.x + this._monitor.width - width - 16, this._rect.y - height - 16);
+            icon.set_size(36, 36);
+            icon.set_position(this._monitor.x + this._monitor.width - 52, this._rect.y - 52);
             this._buttons = 0;
             this._motion = [0, 0];
             this._eventSignal = this._layer.connect('event', (_actor, event) => {
@@ -256,7 +287,7 @@ export class AndroidMouse {
             }
             this._active = true;
             this._sessions++;
-            label.text = 'Android Mouse · Esc — вернуться';
+            icon.queue_repaint();
             this._heartbeat = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 500, () => {
                 this._call('Heartbeat').then(value => { if (!value.deepUnpack()[0]) this._leave(false); }).catch(() => this._leave(false));
                 return this._active ? GLib.SOURCE_CONTINUE : GLib.SOURCE_REMOVE;
@@ -363,7 +394,7 @@ export class AndroidMouse {
         this._grab = null;
         this._layer?.destroy();
         this._layer = null;
-        this._hint = this._hintPanel = null;
+        this._hint = null;
         const point = this._return;
         this._return = null;
         if (point) {
