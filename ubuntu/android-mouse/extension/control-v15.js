@@ -6,6 +6,7 @@ import Shell from 'gi://Shell';
 import St from 'gi://St';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as ModalDialog from 'resource:///org/gnome/shell/ui/modalDialog.js';
+import {ExtensionState} from 'resource:///org/gnome/shell/misc/extensionUtils.js';
 import {DockManager} from 'file:///usr/share/gnome-shell/extensions/ubuntu-dock@ubuntu.com/docking.js';
 import {edgeRect, contains} from './geometry-v6.js';
 
@@ -52,12 +53,16 @@ export class AndroidMouse {
         this._connect(this._edge, 'enter-event', () => { this._schedule(); return Clutter.EVENT_PROPAGATE; });
         this._connect(this._edge, 'leave-event', () => { this._cancelDwell(); return Clutter.EVENT_PROPAGATE; });
         this._connect(Main.layoutManager, 'monitors-changed', () => { this._leave(); this._update(); });
+        this._connect(Main.layoutManager, 'startup-complete', () => this._update());
+        this._connect(Main.extensionManager, 'extension-state-changed', (_manager, extension) => {
+            if (extension.uuid === 'ubuntu-dock@ubuntu.com' && extension.state === ExtensionState.ACTIVE) this._update();
+        });
         this._connect(Main.sessionMode, 'updated', () => { if (Main.sessionMode.isLocked) this._leave(); });
         this._connect(Main.overview, 'showing', () => this._leave());
         this._subscription = Gio.DBus.session.signal_subscribe(NAME, NAME, 'Stopped', PATH, null,
             Gio.DBusSignalFlags.NONE, () => this._leave(false));
         this._api = Gio.DBusExportedObject.wrapJSObject(XML, {
-            GetStatus: () => JSON.stringify({version: 13, armed: this._armed, active: Boolean(this._active), pending: Boolean(this._pending),
+            GetStatus: () => JSON.stringify({version: 15, armed: this._armed, active: Boolean(this._active), pending: Boolean(this._pending),
                 region: this._rect, monitor: this._monitor ? {index: this._monitor.index, x: this._monitor.x, y: this._monitor.y, width: this._monitor.width, height: this._monitor.height} : null,
                 dock: this._dockRect, pointer: global.get_pointer().slice(0, 2),
                 sessions: this._sessions, escapes: this._escapes, events: this._events, lastMotion: this._lastMotion,
@@ -130,9 +135,15 @@ export class AndroidMouse {
         this._monitor = Main.layoutManager.monitors.find(m => m.index === index);
         const dock = DockManager.getDefault()?.getDockByMonitor(index);
         if (dock?._box !== this._dockActor) {
-            if (this._dockActor && this._dockSignal) this._dockActor.disconnect(this._dockSignal);
+            this._unwatchDock();
             this._dockActor = dock?._box;
             this._dockSignal = this._dockActor?.connect('notify::allocation', () => this._update());
+            this._dockDestroySignal = this._dockActor?.connect('destroy', () => {
+                this._dockActor = null;
+                this._dockSignal = this._dockDestroySignal = 0;
+                this._dockRect = this._rect = null;
+                this._edge.visible = false;
+            });
         }
         this._dockRect = null;
         if (this._dockActor) {
@@ -146,6 +157,15 @@ export class AndroidMouse {
             this._edge.set_size(this._rect.width, this._rect.height);
         }
         this._edge.visible = this._armed && Boolean(this._rect) && !this._active;
+    }
+
+    _unwatchDock() {
+        if (this._dockActor) {
+            for (const id of [this._dockSignal, this._dockDestroySignal])
+                if (id) this._dockActor.disconnect(id);
+        }
+        this._dockActor = null;
+        this._dockSignal = this._dockDestroySignal = 0;
     }
 
     _cancelDwell() {
@@ -329,7 +349,7 @@ export class AndroidMouse {
     destroy() {
         this._destroyed = true;
         this._leave();
-        if (this._dockActor && this._dockSignal) this._dockActor.disconnect(this._dockSignal);
+        this._unwatchDock();
         for (const [object, id] of this._signals) object.disconnect(id);
         if (this._subscription) Gio.DBus.session.signal_unsubscribe(this._subscription);
         this._api?.unexport();

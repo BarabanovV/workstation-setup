@@ -19,10 +19,11 @@ function fixture() {
             ModifierType: {BUTTON1_MASK: 1, BUTTON2_MASK: 2, BUTTON3_MASK: 4, BUTTON4_MASK: 8, BUTTON5_MASK: 16},
             EventType: {KEY_PRESS: 1, MOTION: 2, BUTTON_PRESS: 3, BUTTON_RELEASE: 4, SCROLL: 5},
             ScrollDirection: {UP: 1, DOWN: 2, LEFT: 3, RIGHT: 4}},
+        ExtensionState: {ACTIVE: 1},
         Shell: {ActionMode: {POPUP: 1, ALL: 255, NONE: 0}},
         Meta: {KeyBindingFlags: {NONE: 0}, external_binding_name_for_action: action => 'external-' + action},
         St: {Widget: class {add_child() {} destroy() {} connect(_signal, fn) { const id = next++; signals.set(id, fn); return id; } disconnect(id) { signals.delete(id); }}, Label: class {set_position() {} set_size() {} ensure_style() {} get_preferred_width() {return [0, 320];} get_preferred_height() {return [0, 42];}}},
-        Main: {sessionMode: {isLocked: false}, overview: {visible: false}, uiGroup: {add_child() {}},
+        Main: {extensionManager: {}, sessionMode: {isLocked: false}, overview: {visible: false}, uiGroup: {add_child() {}},
             pushModal() { grabs++; return {get_seat_state: () => 3}; }, popModal() { grabs--; }, notifyError() {},
             layoutManager: {removeChrome() {}}, wm: {allowKeybinding() {}}},
         global: {get_pointer: () => pointer,
@@ -41,7 +42,7 @@ function fixture() {
     }};
     context.global.stage.get_context = () => ({get_backend: () => ({get_default_seat: () => ({warp_pointer: (x, y) => pointer = [x, y, 0]})})});
     delete context.global.backend.get_default_seat;
-    vm.runInContext(source('geometry-v6.js') + '\n' + source('control-v13.js') + '\nthis.Controller = AndroidMouse;', context);
+    vm.runInContext(source('geometry-v6.js') + '\n' + source('control-v15.js') + '\nthis.Controller = AndroidMouse;', context);
     const c = Object.create(context.Controller.prototype);
     Object.assign(c, {_signals: [], _motion: [0, 0], _config: {}, _sessions: 0, _cooldown: 0, _armed: true, _events: {}, _rtts: [], _gaps: [], _inflight: 0, _peakInflight: 0,
         _monitor: {x: 0, y: 0, width: 2560, height: 1440}, _rect: {x: 0, y: 1438, width: 800, height: 2},
@@ -53,25 +54,43 @@ function fixture() {
 
 (async () => {
     {
-        const f = fixture(), chrome = new Set();
+        const f = fixture(), chrome = new Set(), handlers = new Map();
         const actor = f.context.St.Widget.prototype;
         actor.connect = () => 1; actor.disconnect = () => {};
         actor.set_position = () => {}; actor.set_size = () => {};
-        for (const object of [f.context.Main.layoutManager, f.context.Main.sessionMode, f.context.Main.overview]) {
-            object.connect = () => 1; object.disconnect = () => {};
+        for (const object of [f.context.Main.layoutManager, f.context.Main.sessionMode, f.context.Main.overview, f.context.Main.extensionManager]) {
+            object.connect = (name, callback) => { handlers.set(name, callback); return 1; }; object.disconnect = () => {};
         }
         Object.assign(f.context.Main.layoutManager, {primaryIndex: 0, monitors: [{index: 0, x: 0, y: 0, width: 2560, height: 1440}],
             addChrome: (value, params) => { assert(Object.keys(params).every(key => ['affectsStruts', 'trackFullscreen'].includes(key))); chrome.add(value); },
             removeChrome: value => chrome.delete(value)});
         f.context.global.backend.get_monitor_manager = () => ({get_monitor_for_connector: () => 0});
-        f.context.DockManager = {getDefault: () => ({getDockByMonitor: () => ({_box: {
-            connect: () => 1, disconnect() {}, get_transformed_position: () => [800, 1400], get_transformed_size: () => [960, 40]
-        }})})};
+        let dockManager = null;
+        f.context.DockManager = {getDefault: () => dockManager};
         f.context.Gio.DBusSignalFlags = {NONE: 0};
         f.context.Gio.DBus.session.signal_subscribe = () => 1;
         f.context.Gio.DBusExportedObject = {wrapJSObject: () => ({export() {}, unexport() {}})};
         const initialized = new f.context.Controller();
-        assert.equal(chrome.size, 1); assert.equal(initialized._rect.width, 794);
+        assert.equal(chrome.size, 1); assert.equal(initialized._rect, null);
+        let disposed = false, dockId = 0;
+        const dockHandlers = new Map();
+        const dockActor = {
+            connect: (name, callback) => { dockHandlers.set(name, callback); return ++dockId; },
+            disconnect() { assert(!disposed, 'must not access a disposed dock actor'); },
+            get_transformed_position: () => [800, 1400], get_transformed_size: () => [960, 40]
+        };
+        dockManager = {getDockByMonitor: () => ({_box: dockActor})};
+        assert.equal(typeof handlers.get('startup-complete'), 'function');
+        handlers.get('startup-complete')();
+        assert.equal(initialized._rect.width, 794);
+        initialized._rect = null;
+        handlers.get('extension-state-changed')(null, {uuid: 'unrelated', state: 1});
+        assert.equal(initialized._rect, null);
+        handlers.get('extension-state-changed')(null, {uuid: 'ubuntu-dock@ubuntu.com', state: 1});
+        assert.equal(initialized._rect.width, 794);
+        assert.equal(typeof dockHandlers.get('destroy'), 'function');
+        dockHandlers.get('destroy')(); disposed = true;
+        assert.equal(initialized._dockActor, null); assert.equal(initialized._rect, null);
         initialized.destroy(); assert.equal(chrome.size, 0);
         f.context.global.backend.get_monitor_manager = () => { throw new Error('injected initialization failure'); };
         assert.throws(() => new f.context.Controller(), /injected initialization failure/);

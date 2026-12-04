@@ -1,5 +1,5 @@
 import {Extension} from 'resource:///org/gnome/shell/extensions/extension.js';
-import {AndroidMouse} from './control-v13.js';
+import {AndroidMouse} from './control-v15.js';
 
 export default class AndroidMouseExtension extends Extension {
     enable() { this._controller = new AndroidMouse(); }
