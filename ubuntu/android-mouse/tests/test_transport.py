@@ -6,7 +6,7 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'bin'))
-from android_mouse import Transport, Service, HID_ID, DEVICE, DESCRIPTOR, create_packet, input_packet, pointer_surface
+from android_mouse import Transport, Service, HID_ID, DEVICE, DESCRIPTOR, create_packet, input_packet, pointer_surface, display_size, entry_delta
 
 
 class TransportChecks(unittest.TestCase):
@@ -20,6 +20,31 @@ class TransportChecks(unittest.TestCase):
         packet = input_packet(-270, 350, -1, 2, 5)
         self.assertEqual(struct.unpack_from('>BHH', packet), (13, HID_ID, 7))
         self.assertEqual(struct.unpack_from('<Bhhbb', packet, 5), (5, -270, 350, -1, 2))
+
+    def test_entry_uses_logical_display_and_never_calibrates_on_the_top_edge(self):
+        frame = 'Viewport INTERNAL: displayId=0, orientation=1, logicalFrame=[0, 0, 1560, 720]'
+        self.assertEqual(display_size(frame + '\n' + frame), (1560, 720))
+        for dump in ['', frame + '\n' + frame.replace('1560', '720')]:
+            with self.assertRaises(ValueError): display_size(dump)
+        for f in [0, .2, .5, .8, 1]:
+            dx, dy = entry_delta(1560, 720, f)
+            self.assertLessEqual(abs(779.5 + dx - 1559 * f), .51)
+            self.assertEqual(dy, -328)
+        for f in [-.1, 1.2, float('nan')]:
+            with self.assertRaises(ValueError): entry_delta(1560, 720, f)
+
+    def test_top_exit_uses_actual_position_and_cancels_android_edge_hover(self):
+        s = self.service()
+        s.width = 1560
+        s.phone_pointer = (1159.25, -10.)
+        s.stop('android-top-edge')
+        self.assertEqual(s.bus.emit_signal.call_args.args[-1].unpack(), ('android-top-edge', .75))
+        s.transport.end.assert_called_once_with(leave_edge=True)
+        t = Transport({'server': '/unused', 'serial': 'fixture'})
+        t.created = True; t.channel = Mock()
+        t.end(leave_edge=True)
+        packet = t.channel.sendall.call_args.args[0]
+        self.assertEqual(packet, input_packet(0, 0, 0, 0, 0) + input_packet(0, 48, 0, 0, 0) + struct.pack('>BH', 14, HID_ID))
 
     def test_invalid_reports_are_rejected_before_io(self):
         for value in [(32768, 0, 0, 0, 0), (0, -32769, 0, 0, 0), (0, 0, 128, 0, 0), (0, 0, 0, 0, 32)]:
@@ -57,7 +82,7 @@ class TransportChecks(unittest.TestCase):
         s = Service.__new__(Service)
         s.transport = Mock(); s.transport.process.poll.return_value = None
         s.active = True; s.last = time.monotonic() - 3; s.deadline = time.monotonic() + 3; s.bus = Mock()
-        s.generation = 1; s.pointer_stop = None
+        s.generation = 1; s.pointer_stop = None; s.phone_pointer = None
         s.started = time.monotonic(); s.session_reports = 1
         return s
 

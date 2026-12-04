@@ -2,21 +2,21 @@
 
 ## About
 
-**Experimental 0.1, controller revision 15.** Move the PC mouse to the bottom-right edge of the primary monitor, in the gap after Ubuntu Dock. The pointer is handed to Android over authorized USB. This is independent of PhoneBox and works at the Android mouse-input level.
+**Experimental 0.1, controller revision 17.** Move the PC mouse to the bottom-right edge of the primary monitor, in the gap after Ubuntu Dock. The pointer is handed to Android over authorized USB. This is independent of PhoneBox and works at the Android mouse-input level.
 
 The handoff hint reads **Android Mouse · Esc — вернуться**. It sits at the bottom right of the primary monitor, sixteen logical pixels above the entry strip and sixteen pixels from the right edge. The native modal keeps input routing; its central visual panel is transparent, so the hint does not cover the middle of the desktop.
 
 Entry geometry is refreshed when GNOME startup finishes and when Ubuntu Dock becomes active, including when the dock loads after this extension. Destroyed dock actors are detached before later cleanup or rebinding.
 
-The entry region is twelve logical pixels high and ends at the right screen corner, leaving six pixels clear beside the dock. A 120 ms dwell activates it. Monitor and dock geometry account for scaling. Dragging, the GNOME overview, the locked session or a missing target monitor prevent entry.
+The entry region is twelve logical pixels high and ends at the right screen corner, leaving six pixels clear beside the dock. After a 55 ms dwell, the service prepares USB while the desktop still controls the mouse. Leaving the strip cancels entry. The horizontal position within the strip maps to the same fraction of the Android display, 32 pixels below its top. Monitor and dock geometry account for scaling. Dragging, the GNOME overview, the locked session or a missing target monitor prevent entry.
 
-**Return by moving to the top of the Android screen, or press Escape.** The desktop pointer returns just above the entry strip. Escape is registered independently with Mutter, outside the modal event handler. If no input is forwarded for two seconds after startup, the session is released. Heartbeats cannot extend the hard capture deadline: explicit tests last three seconds, normal experimental sessions default to thirty seconds, with a configurable maximum of sixty. These limits are retained while the feature is experimental. Only mouse input is forwarded; keyboard typing is held during the handoff until return.
+**Return by moving to the top of the Android screen, or press Escape.** The desktop pointer returns just above the entry strip at the horizontal fraction where it left Android. Escape restores the entry position instead. Re-entry is suppressed for 300 ms. Escape is registered independently with Mutter, outside the modal event handler. If no input is forwarded for two seconds after startup, the session is released. Heartbeats cannot extend the hard capture deadline: explicit tests last three seconds, normal experimental sessions default to thirty seconds, with a configurable maximum of sixty. These limits are retained while the feature is experimental. Only mouse input is forwarded; keyboard typing is held during the handoff until return.
 
-Tested components: Ubuntu 26.04.1, GNOME Shell 50.1 on Wayland, Ubuntu Dock, Python 3.14.4, scrcpy 5.0.1, and a Xiaomi Mi A3 with Android 11. The owner accepted the core physical-mouse handoff. Fine-motion acceptance and a later Ubuntu login are still pending. The previous prototype blocked input; it was disabled and the owner confirmed recovery. Its global cursor-visibility inhibition removed pointer focus. The current controller uses a native GNOME modal container and an invisible cursor style, preserving pointer event delivery.
+Tested components: Ubuntu 26.04.1, GNOME Shell 50.1 on Wayland, Ubuntu Dock, Python 3.14.4, scrcpy 5.0.1, and a Xiaomi Mi A3 with Android 11. The owner found the current handoff satisfactory in initial use. A fresh login with revision 17 remains untested. The previous prototype blocked input; it was disabled and the owner confirmed recovery. Its global cursor-visibility inhibition removed pointer focus. The current controller uses a native GNOME modal container and an invisible cursor style, preserving pointer event delivery.
 
-The user service starts the installed scrcpy server only on demand. Video, audio and clipboard synchronization are disabled. The virtual mouse is removed on return; an idle server is closed after sixty seconds. Only this component's Android process, temporary file and ADB forward are removed. A shared ADB server is retained. No root privileges or access to the physical mouse's input node are needed.
+The user service starts the installed scrcpy server only on demand. Video, audio and clipboard synchronization are disabled. The virtual mouse is removed on return; an idle server is closed after five minutes. Only this component's Android process, temporary file and ADB forward are removed. A shared ADB server is retained. No root privileges or access to the physical mouse's input node are needed.
 
-For top-edge return, the handler calibrates the pointer at the Android top edge, then reads the unique translated Sprite surface from SurfaceFlinger's diagnostic output after vertical movement. This uses actual Android coordinates, including acceleration. Unknown or ambiguous pointer surfaces fail closed and return to Ubuntu. It is an internal Android format, verified only on the stated phone/version. The handler retains only pointer coordinates; full dumps, application contents and keyboard input are not logged.
+The first relative report assumes a newly created mouse starts at the center with unit gain. The service reads the logical size from the internal display viewport and tracks the unique translated Sprite surface from SurfaceFlinger's diagnostic output. The arrow hotspot offset of ten pixels on both axes was measured on the Mi A3 at the default pointer speed. Different pointer themes, scaling, another connected mouse or a different Android build may affect placement. At top-edge return the service releases buttons and sends a short downward motion before removing the mouse. This cancels the pending Android system bar hover on the tested phone. Return positioning uses the measured Android coordinates, including acceleration. Unknown or ambiguous pointer surfaces fail closed and return to Ubuntu. It is an internal Android format, verified only on the stated phone/version. The handler retains only pointer coordinates; full dumps, application contents and keyboard input are not logged.
 
 The existing [scrcpy 5.0.1 server](https://github.com/Genymobile/scrcpy/tree/v5.0.1) is licensed upstream under [Apache 2.0](https://github.com/Genymobile/scrcpy/blob/v5.0.1/LICENSE); its binary is not redistributed here. [Mouse support](https://github.com/Genymobile/scrcpy/blob/v5.0.1/doc/mouse.md) · [Control protocol](https://github.com/Genymobile/scrcpy/blob/v5.0.1/app/src/control_msg.c)
 
@@ -48,13 +48,13 @@ tar -xzf /tmp/scrcpy-linux-x86_64-v5.0.1.tar.gz -C "$HOME/.local/share"
 
 If you use another architecture, obtain its compatible 5.0.1 build from upstream and verify it separately. The control protocol is pinned to 5.0.1. Use the same ADB server as your existing phone integration; do not kill that server to install this component. [Official release](https://github.com/Genymobile/scrcpy/releases/tag/v5.0.1)
 
-Install the files as your regular user. Back up this component's existing files before updating an earlier experimental version:
+Install the files as your regular user. For an upgrade, return to Ubuntu with Escape and back up this component's existing files first. Install both the service code and extension together. The restart below loads the new service methods. Use the activation step below to load revision 17 in the current desktop session.
 
 ```sh
 install -d "$HOME/.local/share/workstation-setup/android-mouse/bin" "$HOME/.config/systemd/user" "$HOME/.config/workstation-setup" "$HOME/.local/share/gnome-shell/extensions/android-mouse@workstation-setup"
 install -m 0755 bin/android_mouse.py "$HOME/.local/share/workstation-setup/android-mouse/bin/"
 install -m 0644 extension/*.js extension/metadata.json "$HOME/.local/share/gnome-shell/extensions/android-mouse@workstation-setup/"
-install -m 0644 activate.js "$HOME/.local/share/gnome-shell/apply-android-mouse-v15.js"
+install -m 0644 activate.js "$HOME/.local/share/gnome-shell/apply-android-mouse-v17.js"
 install -m 0644 systemd/ws-android-mouse.service "$HOME/.config/systemd/user/"
 if [ ! -e "$HOME/.config/workstation-setup/android-mouse.json" ]; then
     install -m 0600 local.example.json "$HOME/.config/workstation-setup/android-mouse.json"
@@ -65,13 +65,13 @@ Edit `~/.config/workstation-setup/android-mouse.json`. Set `adb` and `server` to
 
 ```sh
 systemctl --user daemon-reload
-systemctl --user start ws-android-mouse.service
+systemctl --user restart ws-android-mouse.service
 ```
 
 For the first activation without logging out, open **Alt+F2 → lg → Enter** and run this in Looking Glass, then press Escape to close the console:
 
 ```js
-await (await import('file://' + (await import('gi://GLib')).default.get_user_data_dir() + '/gnome-shell/apply-android-mouse-v15.js')).apply()
+await (await import('file://' + (await import('gi://GLib')).default.get_user_data_dir() + '/gnome-shell/apply-android-mouse-v17.js')).apply()
 ```
 
 The apply helper enables only this extension and preserves the other enabled extensions. With the example configuration, automatic entry stays off until you enable it explicitly. Normal GNOME extension loading is used on subsequent logins. Replacing JavaScript files does not hot-reload an already imported module; use a new module revision or a later login when updating a loaded experimental build.
@@ -131,7 +131,7 @@ systemctl --user enable --now ws-android-mouse.service
 gnome-extensions enable android-mouse@workstation-setup
 ```
 
-Both the private flag and enabled service are needed. Changing the JSON takes effect when the controller is recreated or at the next login. After the next normal login, `systemctl --user is-enabled ws-android-mouse.service` should print `enabled`, and `is-active` should print `active`. The GNOME GetStatus command above should report `version: 15`, `armed: true` and a populated `region` after Ubuntu Dock appears. Repeat the physical entry and return checks; these status fields alone do not prove the full cycle. `capture_seconds` defaults to 30 and is limited to 3–60.
+Both the private flag and enabled service are needed. Changing the JSON takes effect when the controller is recreated or at the next login. After the next normal login, `systemctl --user is-enabled ws-android-mouse.service` should print `enabled`, and `is-active` should print `active`. The GNOME GetStatus command above should report `version: 17`, `armed: true` and a populated `region` after Ubuntu Dock appears. Repeat the physical entry and return checks; these status fields alone do not prove the full cycle. `capture_seconds` defaults to 30 and is limited to 3–60.
 
 For emergency release from a separate terminal:
 
@@ -140,6 +140,8 @@ gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell/Exten
 gnome-extensions disable android-mouse@workstation-setup
 systemctl --user stop ws-android-mouse.service
 ```
+
+**Revision 17, 4 December 2026.** Test entry from both sides of the strip, move horizontally across Android, then return through the top. Check the corresponding desktop position and watch for transient system bars for two seconds. Verify Escape separately. Thirteen Python tests and the Node checks passed. Two of three bounded GNOME runs with synthetic motion and a physical Mi A3 returned at the expected horizontal position. In the third, the sampled position was 19 logical pixels left of the expected point. Neither system bar appeared in the three post-return compositor samples. The owner reported satisfactory initial use. A fresh login is still untested.
 
 **Recorded checks, 3 December 2026:** eleven Python checks and the JavaScript lifecycle/geometry checks passed. On the real GNOME desktop, the independent Escape probe and Escape during capture succeeded. Mouse movement, left down/up and wheel events reached Android; Android's input reader reported left-button state 1 while held. Moving to the phone top released both sides without Escape. A complete automatic entry through the right-hand strip and return through the phone top succeeded using synthetic host mouse events, with the desktop pointer restored above the strip. Each desktop test had an external three-second disable timer. On isolated D-Bus with the real phone, continuous heartbeats could not prevent the hard deadline at 3.04 seconds or the no-input release at 2.03 seconds. Revision 13 placed the hint at (2207, 1374), size 337 × 38, above the actual entry strip at y=1428 on the reference display. The native test confirmed the new text and Escape release on both sides. An isolated installation/removal preserved private settings and unrelated PhoneBox files. The owner then accepted the core behavior with the physical mouse. Revision 11 preserves fractional motion across events instead of rounding each scaled event separately: twenty diagonal movements of (0.4, 0.8) now total (8, 16), rather than losing horizontal motion. A bounded native desktop measurement recorded a median D-Bus round trip of 1.48 ms, a 95th percentile of 2.28 ms and no accumulated command backlog. These timings do not measure display latency. Fine-motion acceptance, long-term responsiveness and fresh-login behavior remain pending.
 
@@ -155,6 +157,7 @@ systemctl --user disable --now ws-android-mouse.service
 rm -f "$HOME/.config/systemd/user/ws-android-mouse.service"
 systemctl --user daemon-reload
 rm -rf "$HOME/.local/share/gnome-shell/extensions/android-mouse@workstation-setup"
+rm -f "$HOME/.local/share/gnome-shell/apply-android-mouse-v17.js"
 rm -f "$HOME/.local/share/gnome-shell/apply-android-mouse-v15.js"
 rm -rf "$HOME/.local/share/workstation-setup/android-mouse"
 ```

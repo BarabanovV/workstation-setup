@@ -42,7 +42,7 @@ function fixture() {
     }};
     context.global.stage.get_context = () => ({get_backend: () => ({get_default_seat: () => ({warp_pointer: (x, y) => pointer = [x, y, 0]})})});
     delete context.global.backend.get_default_seat;
-    vm.runInContext(source('geometry-v6.js') + '\n' + source('control-v15.js') + '\nthis.Controller = AndroidMouse;', context);
+    vm.runInContext(source('geometry-v6.js') + '\n' + source('control-v17.js') + '\nthis.Controller = AndroidMouse;', context);
     const c = Object.create(context.Controller.prototype);
     Object.assign(c, {_signals: [], _motion: [0, 0], _config: {}, _sessions: 0, _cooldown: 0, _armed: true, _events: {}, _rtts: [], _gaps: [], _inflight: 0, _peakInflight: 0,
         _monitor: {x: 0, y: 0, width: 2560, height: 1440}, _rect: {x: 0, y: 1438, width: 800, height: 2},
@@ -121,9 +121,9 @@ function fixture() {
     }
     {
         const f = fixture(); let complete;
-        f.c._call = method => { f.calls.push([method]); return method === 'Begin' ? new Promise(resolve => complete = resolve) : Promise.resolve(); };
+        f.c._call = method => { f.calls.push([method]); return method === 'BeginAt' ? new Promise(resolve => complete = resolve) : Promise.resolve(); };
         const start = f.c._begin(); f.c._leave();
-        await f.c._begin(); assert.equal(f.calls.filter(([name]) => name === 'Begin').length, 1);
+        await f.c._begin(); assert.equal(f.calls.filter(([name]) => name === 'BeginAt').length, 1);
         complete(); await start;
         assert.equal(f.grabs(), 0); assert.equal(f.hidden(), 0); assert(!f.c._starting);
     }
@@ -170,6 +170,27 @@ function fixture() {
         f.c._leave();
         assert(Math.abs(total[0] - 8) <= .51 && Math.abs(total[1] - 16) <= .51,
             `fractional diagonal motion must be preserved: got ${total}, expected 8,16`);
+    }
+    {
+        const f = fixture();
+        f.c._rect = {x: 1800, width: 721, y: 1428, height: 12};
+        f.setPointer([1980, 1439, 0]);
+        await f.c._begin();
+        assert.equal(f.calls.find(([name]) => name === 'BeginAt')[1][1], .25);
+        f.c._stopped({deepUnpack: () => ['android-top-edge', .75]});
+        assert.deepEqual(f.pointer().slice(0, 2), [2340, 1416]);
+        await f.c._begin(true);
+        f.c._stopped({deepUnpack: () => ['android-top-edge', .1]});
+        assert.deepEqual(f.pointer().slice(0, 2), [2340, 1416]);
+    }
+    {
+        const f = fixture(); let ready;
+        f.c._call = method => { assert.equal(method, 'Prepare'); return new Promise(resolve => ready = resolve); };
+        const pending = f.c._prepare();
+        assert.equal(f.grabs(), 0);
+        f.c._cancelDwell();
+        ready(); await pending;
+        assert.equal(f.grabs(), 0); assert(!f.c._active);
     }
     console.log('PASS: GNOME 50 initialization and cleanup, dock-relative edge, mouse routing, Escape, cancelled startup, failure cleanup and drag/overview guards');
 })().catch(error => { console.error(error); process.exitCode = 1; });

@@ -19,16 +19,19 @@ PATH = '/io/github/BarabanovV/AndroidMouse'
 CONFIG = Path.home() / '.config/workstation-setup/android-mouse.json'
 DEVICE = 'Workstation Android Mouse'
 HID_ID = 42
+SPRITE_HOTSPOT = 10
 DESCRIPTOR = bytes.fromhex('05010902a1010901a10005091901290515002501750195058102750395018103'
                            '05010930093116008026ff7f75109502810609381581257f750895018106'
                            '050c0a38021581257f750895018106c0c0')
 XML = f'''<node><interface name="{NAME}">
+<method name="Prepare"/>
+<method name="BeginAt"><arg type="u" direction="in"/><arg type="d" direction="in"/><arg type="b" direction="out"/></method>
 <method name="Begin"><arg type="u" direction="in"/><arg type="b" direction="out"/></method>
 <method name="Input"><arg type="i" direction="in"/><arg type="i" direction="in"/>
 <arg type="i" direction="in"/><arg type="i" direction="in"/><arg type="u" direction="in"/></method>
 <method name="End"/><method name="Heartbeat"><arg type="b" direction="out"/></method>
 <method name="GetStatus"><arg type="s" direction="out"/></method>
-<signal name="Stopped"><arg type="s"/></signal>
+<signal name="Stopped"><arg type="s"/><arg type="d"/></signal>
 </interface></node>'''
 
 
@@ -58,6 +61,22 @@ def pointer_surface(dump):
     if len(result) != 1:
         raise ValueError('Android pointer surface is unavailable or ambiguous')
     return result[0]
+
+
+def display_size(dump):
+    frames = set(re.findall(r'Viewport INTERNAL: displayId=0, [^\n]*?logicalFrame=\[0, 0, (\d+), (\d+)\]', dump))
+    if len(frames) != 1:
+        raise ValueError('Android display geometry is unavailable or ambiguous')
+    width, height = map(int, frames.pop())
+    if not (100 <= width <= 32767 and 100 <= height <= 32767):
+        raise ValueError('Unsupported Android display size')
+    return width, height
+
+
+def entry_delta(width, height, fraction):
+    if not 0 <= fraction <= 1:
+        raise ValueError('Invalid edge position')
+    return round((fraction - .5) * (width - 1)), 32 - height // 2
 
 
 class Transport:
@@ -105,16 +124,18 @@ class Transport:
             time.sleep(.05)
         raise ValueError('The Android input server did not become ready')
 
-    def begin(self):
+    def begin(self, fraction=.5):
         self.connect()
         self.channel.sendall(create_packet())
         self.created = True
         until = time.monotonic() + 1.5
         while time.monotonic() < until:
-            if DEVICE.encode() in self.run('shell', 'dumpsys', 'input'):
-                self.channel.sendall(input_packet(0, 0, 0, 0, 0))
-                return
-            time.sleep(.05)
+            dump = self.run('shell', 'dumpsys', 'input').decode()
+            if DEVICE in dump:
+                width, height = display_size(dump)
+                self.send(*entry_delta(width, height, fraction), 0, 0, 0)
+                return width
+            time.sleep(.012)
         raise ValueError('Android did not create the virtual mouse; check UHID access')
 
     def send(self, *args):
@@ -125,15 +146,13 @@ class Transport:
     def pointer(self):
         return pointer_surface(self.run('shell', 'dumpsys', 'SurfaceFlinger', timeout=1).decode())
 
-    def top_boundary(self):
-        self.send(0, -30000, 0, 0, 0)
-        time.sleep(.04)
-        return self.pointer()[1]
-
-    def end(self):
+    def end(self, *, leave_edge=False):
         if self.created and self.channel:
             try:
-                self.channel.sendall(input_packet(0, 0, 0, 0, 0) + struct.pack('>BH', 14, HID_ID))
+                release = input_packet(0, 0, 0, 0, 0)
+                if leave_edge:
+                    release += input_packet(0, 48, 0, 0, 0)
+                self.channel.sendall(release + struct.pack('>BH', 14, HID_ID))
             except OSError:
                 pass
         self.created = False
@@ -188,10 +207,13 @@ class Service:
         self.generation += 1
         if self.pointer_stop:
             self.pointer_stop.set()
-        self.transport.end()
+        fraction = -1.0
+        if reason == 'android-top-edge' and self.phone_pointer is not None:
+            fraction = max(0., min(1., (self.phone_pointer[0] + SPRITE_HOTSPOT) / (self.width - 1)))
+        self.transport.end(leave_edge=fraction >= 0)
         self.idle_since = time.monotonic()
         if was_active:
-            self.bus.emit_signal(None, PATH, NAME, 'Stopped', GLib.Variant('(s)', (reason,)))
+            self.bus.emit_signal(None, PATH, NAME, 'Stopped', GLib.Variant('(sd)', (reason, fraction)))
             print('android-mouse: stopped ' + reason, flush=True)
         if was_active:
             self.bus.call('org.gnome.Shell', '/org/gnome/Shell/Extensions/AndroidMouse',
@@ -200,20 +222,27 @@ class Service:
 
     def call(self, connection, sender, path, interface, method, parameters, invocation):
         try:
-            if method == 'Begin':
+            if method == 'Prepare':
+                if not self.active:
+                    self.transport.connect()
+                    self.idle_since = time.monotonic()
+                invocation.return_value(None)
+            elif method in ('Begin', 'BeginAt'):
                 if not self.active:
                     duration = parameters.unpack()[0]
                     if not 1 <= duration <= 60:
                         raise ValueError('Capture is limited to sixty seconds')
-                    self.transport.begin()
-                    self.top_y = self.transport.top_boundary()
+                    fraction = parameters.unpack()[1] if method == 'BeginAt' else .5
+                    self.width = self.transport.begin(fraction)
+                    self.phone_pointer = None
+                    self.buttons = 0
                     self.active = True
                     self.generation += 1
                     self.deadline = time.monotonic() + duration
                     self.started = time.monotonic()
                     self.session_reports = 0
                     self.top_armed = False
-                    self.last_vertical = 0
+                    self.last_vertical = self.started
                     self.vertical_direction = 0
                     self.pointer_stop = threading.Event()
                     threading.Thread(target=self.watch_pointer, args=(self.generation, self.pointer_stop), daemon=True).start()
@@ -256,7 +285,7 @@ class Service:
             invocation.return_dbus_error(NAME + '.Error', self.error)
 
     def watch_pointer(self, generation, stopped):
-        while not stopped.wait(.12):
+        while not stopped.wait(.025):
             if not self.active or self.generation != generation:
                 return
             if time.monotonic() - self.last_vertical > .5:
@@ -266,9 +295,9 @@ class Service:
                 if stopped.is_set() or self.generation != generation:
                     return
                 self.phone_pointer = point
-                if point[1] > self.top_y + 16:
+                if point[1] + SPRITE_HOTSPOT > 16:
                     self.top_armed = True
-                elif (self.top_armed or self.vertical_direction < 0) and point[1] <= self.top_y + 12 and not getattr(self, 'buttons', 0):
+                elif (self.top_armed or self.vertical_direction < 0) and point[1] + SPRITE_HOTSPOT <= 12 and not getattr(self, 'buttons', 0):
                     GLib.idle_add(self.return_from_top, generation, 'android-top-edge')
                     return
             except (OSError, ValueError, subprocess.SubprocessError):
@@ -287,7 +316,7 @@ class Service:
             self.stop('no-forwarded-input')
         elif self.active and (time.monotonic() - self.last > 2 or self.transport.process.poll() is not None):
             self.stop('watchdog')
-        if not self.active and self.transport.channel and time.monotonic() - self.idle_since > 60:
+        if not self.active and self.transport.channel and time.monotonic() - self.idle_since > 300:
             self.transport.close()
         return GLib.SOURCE_CONTINUE
 

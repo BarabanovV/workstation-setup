@@ -60,9 +60,9 @@ export class AndroidMouse {
         this._connect(Main.sessionMode, 'updated', () => { if (Main.sessionMode.isLocked) this._leave(); });
         this._connect(Main.overview, 'showing', () => this._leave());
         this._subscription = Gio.DBus.session.signal_subscribe(NAME, NAME, 'Stopped', PATH, null,
-            Gio.DBusSignalFlags.NONE, () => this._leave(false));
+            Gio.DBusSignalFlags.NONE, (_bus, _sender, _path, _iface, _signal, params) => this._stopped(params));
         this._api = Gio.DBusExportedObject.wrapJSObject(XML, {
-            GetStatus: () => JSON.stringify({version: 15, armed: this._armed, active: Boolean(this._active), pending: Boolean(this._pending),
+            GetStatus: () => JSON.stringify({version: 17, armed: this._armed, active: Boolean(this._active), pending: Boolean(this._pending),
                 region: this._rect, monitor: this._monitor ? {index: this._monitor.index, x: this._monitor.x, y: this._monitor.y, width: this._monitor.width, height: this._monitor.height} : null,
                 dock: this._dockRect, pointer: global.get_pointer().slice(0, 2),
                 sessions: this._sessions, escapes: this._escapes, events: this._events, lastMotion: this._lastMotion,
@@ -99,7 +99,7 @@ export class AndroidMouse {
 
     _call(method, parameters = null) {
         return new Promise((resolve, reject) => Gio.DBus.session.call(NAME, PATH, NAME, method,
-            parameters, null, Gio.DBusCallFlags.NONE, method === 'Begin' ? 6500 : 1000, null,
+            parameters, null, Gio.DBusCallFlags.NONE, ['BeginAt', 'Prepare'].includes(method) ? 6500 : 1000, null,
             (connection, result) => { try { resolve(connection.call_finish(result)); } catch (error) { reject(error); } }));
     }
 
@@ -169,6 +169,7 @@ export class AndroidMouse {
     }
 
     _cancelDwell() {
+        this._preparing = null;
         if (this._dwell) GLib.source_remove(this._dwell);
         this._dwell = 0;
     }
@@ -177,12 +178,37 @@ export class AndroidMouse {
         this._cancelDwell();
         if (!this._armed || this._active || this._pending || this._starting || this._destroyed || Main.sessionMode.isLocked || Main.overview.visible ||
             GLib.get_monotonic_time() < this._cooldown || (global.get_pointer()[2] & heldButtons)) return;
-        this._dwell = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 120, () => {
+        this._dwell = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 55, () => {
             this._dwell = 0;
             const [x, y, modifiers] = global.get_pointer();
-            if (contains(this._rect, x, y) && !(modifiers & heldButtons)) this._begin();
+            if (contains(this._rect, x, y) && !(modifiers & heldButtons)) this._prepare();
             return GLib.SOURCE_REMOVE;
         });
+    }
+
+    async _prepare() {
+        const request = this._preparing = {};
+        try {
+            await this._call('Prepare');
+            if (this._preparing !== request) return;
+            const [x, y, modifiers] = global.get_pointer();
+            if (this._armed && !Main.sessionMode.isLocked && !Main.overview.visible &&
+                contains(this._rect, x, y) && !(modifiers & heldButtons)) this._begin();
+        } catch (error) {
+            if (this._preparing !== request) return;
+            this._lastError = error.message;
+            this._cooldown = GLib.get_monotonic_time() + 5000000;
+            Main.notifyError('Android Mouse', error.message);
+        } finally {
+            if (this._preparing === request) this._preparing = null;
+        }
+    }
+
+    _stopped(params) {
+        const [reason, fraction] = params.deepUnpack();
+        if (reason === 'android-top-edge' && this._active && this._return && this._returnEdge && fraction >= 0 && fraction <= 1)
+            this._return[0] = this._returnEdge.x + Math.round(fraction * (this._returnEdge.width - 1));
+        this._leave(false);
     }
 
     async _begin(test = false) {
@@ -192,6 +218,8 @@ export class AndroidMouse {
         try {
             const duration = test ? 3 : Math.trunc(Math.min(60, Math.max(3, Number(this._config.capture_seconds) || 30)));
             const [x, y] = global.get_pointer();
+            this._returnEdge = test ? null : this._rect;
+            const fraction = test ? .5 : Math.max(0, Math.min(1, (x - this._rect.x) / (this._rect.width - 1)));
             this._return = test ? [x, y] : [x, this._monitor.y + this._monitor.height - 24];
             this._anchor = [Math.round(this._monitor.x + this._monitor.width / 2), Math.round(this._monitor.y + this._monitor.height / 2)];
             this._layer = new ModalDialog.ModalDialog({shellReactive: true, shouldFadeIn: false, shouldFadeOut: false, destroyOnClose: false});
@@ -221,7 +249,7 @@ export class AndroidMouse {
             this._deadline = GLib.timeout_add(GLib.PRIORITY_DEFAULT, duration * 1000, () => {
                 this._deadline = 0; this._leave(); return GLib.SOURCE_REMOVE;
             });
-            await this._call('Begin', new GLib.Variant('(u)', [duration]));
+            await this._call('BeginAt', new GLib.Variant('(ud)', [duration, fraction]));
             if (!this._pending || this._destroyed || Main.sessionMode.isLocked) {
                 this._call('End').catch(() => {});
                 return;
@@ -230,7 +258,7 @@ export class AndroidMouse {
             this._sessions++;
             label.text = 'Android Mouse · Esc — вернуться';
             this._heartbeat = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 500, () => {
-                this._call('Heartbeat').then(value => { if (!value.unpack()[0]) this._leave(false); }).catch(() => this._leave(false));
+                this._call('Heartbeat').then(value => { if (!value.deepUnpack()[0]) this._leave(false); }).catch(() => this._leave(false));
                 return this._active ? GLib.SOURCE_CONTINUE : GLib.SOURCE_REMOVE;
             });
             this._lastError = '';
@@ -315,7 +343,7 @@ export class AndroidMouse {
         this._cancelDwell();
         this._pending = false;
         this._active = false;
-        this._cooldown = GLib.get_monotonic_time() + 750000;
+        this._cooldown = GLib.get_monotonic_time() + 300000;
         if (this._eventSignal) this._layer?.disconnect(this._eventSignal);
         this._eventSignal = 0;
         for (const key of ['_heartbeat', '_motionTimer', '_deadline']) {
