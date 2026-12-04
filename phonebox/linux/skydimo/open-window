@@ -1,0 +1,23 @@
+#!/usr/bin/python3
+import os
+from pathlib import Path
+import subprocess as sp
+
+sp.run(['systemctl', '--user', 'start', 'skydimo-display.service'], check=True)
+os.environ['GDK_BACKEND'] = 'x11'
+import gi
+gi.require_version('Gdk', '3.0')
+from gi.repository import Gdk, GdkX11
+display = Gdk.Display.get_default()
+screen = display.get_default_screen()
+for window in screen.get_window_stack() or []:
+    props = sp.run(['xprop', '-id', hex(window.get_xid()), 'WM_CLASS'],
+                   capture_output=True, text=True).stdout
+    if '"skydimo", "Skydimo"' in props:
+        window.show()
+        window.deiconify()
+        window.focus(Gdk.CURRENT_TIME)
+        display.sync()
+        break
+else:
+    (Path(os.environ['XDG_RUNTIME_DIR']) / 'skydimo-display/open-window').touch()

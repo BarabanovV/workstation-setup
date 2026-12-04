@@ -1,0 +1,34 @@
+[Desktop Entry]
+Name=SkyDimo
+Comment=Подсветка монитора через виртуальный экран
+Exec="@HOME@/.local/opt/skydimo-3.0.3-rc9.16/open-window"
+Icon=@HOME@/.local/opt/skydimo-3.0.3-rc9.16/share/icons/hicolor/128x128/apps/skydimo.png
+Type=Application
+Terminal=false
+Categories=AudioVideo;
+StartupWMClass=skydimo
+Actions=Open;Sync;Vertical;Horizontal;Off;Choose;
+
+[Desktop Action Open]
+Name=Открыть SkyDimo
+Exec="@HOME@/.local/opt/skydimo-3.0.3-rc9.16/open-window"
+
+[Desktop Action Sync]
+Name=Синхронизация с экраном
+Exec="@HOME@/.local/bin/skydimo-mode" screen
+
+[Desktop Action Horizontal]
+Name=Цветомузыка →
+Exec="@HOME@/.local/bin/skydimo-mode" horizontal
+
+[Desktop Action Vertical]
+Name=Цветомузыка ↑
+Exec="@HOME@/.local/bin/skydimo-mode" vertical
+
+[Desktop Action Off]
+Name=Выключить подсветку
+Exec="@HOME@/.local/bin/skydimo-mode" off
+
+[Desktop Action Choose]
+Name=Быстрый выбор режима
+Exec="@HOME@/.local/opt/skydimo-3.0.3-rc9.16/choose"

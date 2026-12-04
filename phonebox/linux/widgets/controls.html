@@ -17,7 +17,7 @@
   .lights, .modes, .tools { gap: 3px; }
   [hidden] { display: none !important; }
   .lights-toggle { position: relative; }
-  .lights-toggle img { width: 24px; height: 24px; object-fit: contain; }
+  .lights-toggle img { width: 26px; height: 26px; object-fit: contain; }
   .lights-toggle .chevron { position: absolute; top: 3px; right: 3px; width: 9px; height: 9px; }
   .lights-toggle[aria-expanded="true"] .chevron { transform: rotate(180deg); }
   .lights-toggle[data-known="true"] { border-color: #946e42; color: #ffcf93; }
@@ -31,6 +31,7 @@
   }
   button svg { display: block; width: 20px; height: 20px; fill: none; stroke: currentColor;
     stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.7; }
+  .modes button, #lights-status { font-size: clamp(7px, calc(var(--key) * .195), 10px); }
   .modes button[aria-pressed="true"] { background: #3c3024; border-color: #946e42; color: #ffcf93; }
   .modes button[data-pending="true"] { border-style: dashed; border-color: #bdac96; }
   #mic[data-state="live"] svg { color: #82d1bd; }
@@ -54,10 +55,10 @@
       <path d="M5.4 10.8a6.6 6.6 0 0 0 13.2 0M12 17.4v3.8m-3.4 0h6.8"/><path class="slash" d="M3 3l18 18" stroke-width="2.2"/></svg>
     <span id="mic-status">Нет связи</span>
   </button>
-  <div class="lights" role="group" aria-label="HyperHDR">
+  <div class="lights" role="group" aria-label="SkyDimo">
     <button id="lights-toggle" class="lights-toggle" type="button" aria-expanded="false"
-        aria-controls="lights-modes" aria-label="Развернуть управление HyperHDR">
-      <img src="asset:hyperhdr.png" alt="">
+        aria-controls="lights-modes" aria-label="Развернуть управление SkyDimo">
+      <img src="asset:skydimo.png" alt="SkyDimo">
       <span id="lights-status">Свет</span>
       <svg class="chevron" viewBox="0 0 12 12" aria-hidden="true"><path d="m2 4 4 4 4-4"/></svg>
     </button>
@@ -66,14 +67,9 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.8v8.6m5.3-6.2a8.4 8.4 0 1 1-10.6 0"/></svg>
         Off
       </button>
-      <button type="button" data-mode="screen" aria-pressed="false">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.3" y="4" width="19.4" height="13" rx="2"/><path d="M12 17v3.5m-4.5 0h9"/></svg>
-        Sync
-      </button>
-      <button type="button" data-mode="music" aria-pressed="false">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10v4m4.5-8v12M12 3v18m4.5-14v10M21 9v6"/></svg>
-        Music
-      </button>
+      <button type="button" data-mode="screen" disabled aria-pressed="false" aria-label="Skydimo Sync"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2.5" y="3" width="19" height="14" rx="2"/><path d="M12 17v4m-5 0h10"/></svg>Sync</button>
+      <button type="button" data-mode="vertical" disabled aria-pressed="false" aria-label="Skydimo Music вверх"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V13m4 7V7m4 13V3m4 17V9m4 11v-6"/></svg>Music ↑</button>
+      <button type="button" data-mode="horizontal" disabled aria-pressed="false" aria-label="Skydimo Music вправо"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h7M3 8h13M3 12h18M3 16h12M3 20h7"/></svg>Music →</button>
     </div>
   </div>
   <div class="tools" role="group" aria-label="Приложения">
@@ -108,7 +104,7 @@
   function expandLights(expanded) {
     lightsToggle.setAttribute('aria-expanded', String(expanded));
     lightsModes.hidden = !expanded;
-    document.body.style.setProperty('--count', expanded ? 12 : 9);
+    document.body.style.setProperty('--count', expanded ? 13 : 9);
     update();
   }
   lightsToggle.addEventListener('click', () => expandLights(lightsModes.hidden));
@@ -127,11 +123,11 @@
     const now = performance.now();
     const online = now - lastContact < 6000;
     const selected = online ? value('skydimo-mode') : 'unavailable';
-    const modeNames = {off: 'Off', screen: 'Sync', music: 'Music'};
+    const modeNames = {off: 'Off', screen: 'Sync', horizontal: 'Music →', vertical: 'Music ↑'};
     lightsStatus.textContent = modeNames[selected] || 'Свет';
     lightsToggle.dataset.known = String(Object.prototype.hasOwnProperty.call(modeNames, selected));
     lightsToggle.setAttribute('aria-label', (lightsModes.hidden ? 'Развернуть' : 'Свернуть') +
-      ' управление HyperHDR, режим ' + (modeNames[selected] || 'неизвестен'));
+      ' управление SkyDimo, режим ' + (modeNames[selected] || 'неизвестен'));
     if (selected === pendingMode || now >= modeDeadline) pendingMode = '';
     for (const b of modes) {
       b.setAttribute('aria-pressed', String(selected === b.dataset.mode));

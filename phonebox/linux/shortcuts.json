@@ -1,8 +1,9 @@
 [
   {"id": "ws11-mic", "label": "Микрофон", "cmd": "/usr/bin/wpctl", "args": "set-mute @DEFAULT_AUDIO_SOURCE@ toggle", "toggle": false},
-  {"id": "ws11-skydimo-off", "label": "HyperHDR · off", "cmd": "@bin/light-mode.py", "args": "off", "toggle": false},
-  {"id": "ws11-skydimo-screen", "label": "HyperHDR · screen", "cmd": "@bin/light-mode.py", "args": "screen", "toggle": false},
-  {"id": "ws11-skydimo-music", "label": "HyperHDR · music", "cmd": "@bin/light-mode.py", "args": "music", "toggle": false},
+  {"id": "ws11-skydimo-off", "label": "SkyDimo · off", "cmd": "@bin/light-mode.py", "args": "off", "toggle": false},
+  {"id": "ws11-skydimo-screen", "label": "SkyDimo · screen", "cmd": "@bin/light-mode.py", "args": "screen", "toggle": false},
+  {"id": "ws11-skydimo-vertical", "label": "SkyDimo · Music ↑", "cmd": "@bin/light-mode.py", "args": "vertical", "toggle": false},
+  {"id": "ws11-skydimo-horizontal", "label": "SkyDimo · Music →", "cmd": "@bin/light-mode.py", "args": "horizontal", "toggle": false},
   {"id": "ws11-codex-window", "label": "Codex", "cmd": "@bin/app-window.py", "args": "codex-window", "toggle": false},
   {"id": "ws11-chrome-work", "label": "Chrome Work", "cmd": "@bin/app-window.py", "args": "chrome-work", "toggle": false},
   {"id": "ws11-chrome-personal", "label": "Chrome Personal", "cmd": "@bin/app-window.py", "args": "chrome-personal", "toggle": false},

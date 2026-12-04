@@ -1,0 +1,11 @@
+#!/bin/bash
+set -eu
+base=$(dirname "$(realpath "$0")")
+export LD_LIBRARY_PATH="$base/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export PATH="$base/bin:$PATH"
+export PULSE_SOURCE=@DEFAULT_MONITOR@
+export PIPEWIRE_ALSA='{ stream.capture.sink = true node.name = skydimo_music }'
+if [[ ${1:-} == session ]]; then
+    exec bwrap --unshare-user --unshare-net --die-with-parent --dev-bind / / /usr/bin/python3 "$base/session.py"
+fi
+exec bwrap --unshare-user --unshare-net --die-with-parent --dev-bind / / "$base/bin/${1:-skydimo}"

@@ -1,0 +1,7 @@
+#!/bin/bash
+set -eu
+mode=$(zenity --list --title="SkyDimo" --text="Подсветка монитора" --column=ID --column=Режим --hide-column=1 --print-column=1 --height=390 --width=420 gui 'Открыть SkyDimo' screen 'Синхронизация с экраном' horizontal 'Цветомузыка →' vertical 'Цветомузыка ↑' off 'Выключить') || exit 0
+if [[ "$mode" == gui ]]; then
+    exec "$(dirname "$(realpath "$0")")/open-window"
+fi
+exec "$HOME/.local/bin/skydimo-mode" "$mode"

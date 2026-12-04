@@ -10,7 +10,7 @@ The [MIT license](LICENSE) covers this project’s original scripts, layouts and
 
 | Setup | Status |
 | --- | --- |
-| [Setup for Linux](phonebox/linux/README.md) | Linux 1.3: private YouTube moment bookmarks, dedicated media controls, five-second jumps and an animated amber background. Three pages and 24 actions; Russian labels. |
+| [Setup for Linux](phonebox/linux/README.md) | Linux 1.4 adds [SkyDimo on GNOME Wayland](phonebox/linux/skydimo/README.md) with screen sync and two music modes. Three pages, 25 actions and Russian labels. |
 | [Setup for Windows](phonebox/windows/README.md) | Windows 1.1.1: blinking clock colon and animated amber background. See the Windows guide for its recorded checks. |
 | [Microphone button for Ubuntu](phonebox/linux/examples/microphone/README.md) | A single-page example that also reflects changes made on the PC. |
 | [Android mouse from Ubuntu](ubuntu/android-mouse/README.md) | Experimental: bottom-right entry to Android, top-edge/Escape return. Bounded live input and release checks passed; the owner accepted the core handoff. Fine-motion tuning and fresh-login acceptance remain separate checks. |
@@ -30,7 +30,7 @@ For the independent mouse handoff, follow [Android Mouse installation](ubuntu/an
 
 3. **Import the layout.** Select landscape orientation in the editor. Under **Pages → Import**, choose `build/linux.pages.json`. The first prompt asks whether to keep the custom HTML. Choose **OK**. If a second prompt asks whether to replace all existing pages, choose **Cancel** to append the new ones. If you already use a personal photo library, turn off photo backgrounds on the two added pages before saving. Review the page list and choose **Save**. [Page import and amber background](phonebox/linux/README.md#import-the-pages)
 
-4. **Connect the controls.** On a fresh Ubuntu GNOME setup, install the handlers and start the user services for the microphone and media card. If you already have handlers publishing PhoneBox status, check which services to reuse first. [Dependencies, Chrome profiles and optional HyperHDR lighting](phonebox/linux/README.md#desktop-actions)
+4. **Connect the controls.** On a fresh Ubuntu GNOME setup, install the handlers and start the user services for the microphone and media card. If you already have handlers publishing PhoneBox status, check which services to reuse first. [Dependencies, Chrome profiles and optional SkyDimo lighting](phonebox/linux/README.md#desktop-actions)
 
    ```sh
    install -d "$HOME/.local/share/workstation-setup/phonebox/bin" "$HOME/.config/systemd/user"
@@ -41,7 +41,7 @@ For the independent mouse handoff, follow [Android Mouse installation](ubuntu/an
    python3 bindings.py
    ```
 
-   The last command previews the shortcuts to add. A fresh installation shows 24. Review the list, then run `python3 bindings.py --apply`. Set your two Chrome profile directories and any custom app bindings using the Ubuntu guide above.
+   The last command previews the shortcuts to add. A fresh installation shows 25. Review the list, then run `python3 bindings.py --apply`. Set your two Chrome profile directories and any custom app bindings using the Ubuntu guide above.
 
 ## Check
 

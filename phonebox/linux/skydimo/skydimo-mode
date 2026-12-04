@@ -1,0 +1,14 @@
+#!/bin/bash
+set -eu
+mode=${1:-}
+case "$mode" in
+    music) mode=horizontal ;;
+    off|screen|horizontal|vertical) ;;
+    *) exit 2 ;;
+esac
+dir="$XDG_RUNTIME_DIR/skydimo-display"
+mkdir -m 700 -p "$dir"
+tmp=$(mktemp "$dir/mode.XXXXXX")
+echo "$mode" > "$tmp"
+mv "$tmp" "$dir/mode"
+systemctl --user start skydimo-display.service

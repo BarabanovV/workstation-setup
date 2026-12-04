@@ -1,0 +1,18 @@
+[Unit]
+Description=SkyDimo SK0L27 with a private X11 display for GNOME Wayland
+PartOf=graphical-session.target
+After=graphical-session.target pipewire.service hyperhdr-skydimo.service hyperhdr-skydimo.socket
+Conflicts=hyperhdr-skydimo.service hyperhdr-skydimo.socket
+
+[Service]
+ExecStart=/usr/bin/python3 %h/.local/opt/skydimo-3.0.3-rc9.16/bridge.py
+RuntimeDirectory=skydimo-display
+UMask=0077
+Restart=on-failure
+RestartSec=3
+TimeoutStopSec=4
+KillMode=mixed
+Environment=OPENBLAS_NUM_THREADS=1
+
+[Install]
+WantedBy=gnome-session.target
