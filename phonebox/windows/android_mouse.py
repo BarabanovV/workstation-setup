@@ -14,6 +14,7 @@ user.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
 user.GetClassNameW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
 user.SetProcessDPIAware()
 user.GetParent.restype = wintypes.HWND
+user.FindWindowW.restype = wintypes.HWND
 user.GetWindowLongW.argtypes = [wintypes.HWND, ctypes.c_int]
 user.SetWindowLongW.argtypes = [wintypes.HWND, ctypes.c_int, ctypes.c_long]
 
@@ -22,6 +23,46 @@ def entry_span(width):
     # Marked gap between pinned apps and the notification area at 3840 px / 150%.
     scale = user.GetDpiForSystem() / 144
     return width // 2 + round(548 * scale), width - round(512 * scale)
+
+
+class TaskbarShield:
+    """Receive hover on the exposed edge of the auto-hidden primary taskbar."""
+    def __init__(self, root):
+        self.window = tk.Toplevel(root)
+        self.window.withdraw()
+        self.window.overrideredirect(True)
+        # A fully transparent or click-through window sends hover back to Explorer.
+        self.window.attributes("-topmost", True, "-alpha", .015)
+        self.window.update_idletasks()
+        handle = user.GetParent(self.window.winfo_id())
+        user.SetWindowLongW(handle, -20, user.GetWindowLongW(handle, -20) | 0x08000000)
+        self.area = None
+        self.next_check = 0
+
+    def hide(self):
+        if self.area is not None:
+            self.window.withdraw()
+            self.area = None
+
+    def update(self, now, w, h, left, right, approaching):
+        if now < self.next_check and not approaching:
+            return
+        self.next_check = now + .1
+        bar = user.FindWindowW("Shell_TrayWnd", None)
+        rect = wintypes.RECT()
+        if not (bar and user.GetWindowRect(bar, ctypes.byref(rect))
+                and h - 2 <= rect.top < h < rect.bottom
+                and 0 <= left < right <= w and desktop_ready(w, h)):
+            self.hide()
+            return
+        area = (left, right, h)
+        if self.area != area:
+            self.window.geometry(f"{right-left}x2+{left}+{h-2}")
+            self.window.deiconify()
+            self.area = area
+            self.window.lift()
+        elif approaching:
+            self.window.lift()
 
 
 class Overlay:
@@ -125,6 +166,7 @@ class Mouse:
         self.root.report_callback_exception = self.error
         self.indicator = AndroidIndicator(self.root)
         self.preview = EntryPreview(self.root)
+        self.shield = TaskbarShield(self.root)
         self.preparing = self.worker.submit(self.usb.connect)
         self.near = False
         self.phase = "idle"
@@ -146,6 +188,7 @@ class Mouse:
         self.leave(kind.__name__, disconnect=True)
 
     def leave(self, reason, x=None, disconnect=False):
+        self.shield.hide()
         self.indicator.hide()
         self.preview.hide()
         self.near = False
@@ -191,7 +234,9 @@ class Mouse:
         x, y = position()
         w, h = user.GetSystemMetrics(0), user.GetSystemMetrics(1)
         left, right = entry_span(w)
-        if not (left <= x < right and h - 90 <= y < h and desktop_ready(w, h)):
+        in_strip = left <= x < right and h - 90 <= y < h
+        self.shield.update(now, w, h, left, right, in_strip and not self.near)
+        if not (in_strip and desktop_ready(w, h)):
             if self.near:
                 self.preview.hide()
                 self.near = False
@@ -233,7 +278,8 @@ class Mouse:
         self.entry = x
         fraction = (x - self.left) / (self.right - self.left - 1)
         self.usb.send(*entry_delta(self.width, height, fraction), 0, 0, 0)
-        self.preview.hide()
+        self.phone_x = fraction * (self.width - 1)
+        self.sync_at = None
         self.phase = "active"
         self.started = self.next_check = now
         self.buttons = 0
@@ -243,8 +289,14 @@ class Mouse:
         self.root.lift()
         self.root.focus_force()
         user.SetCursorPos(self.w // 2, self.h // 2)
+        self.shield.hide()
+        self.preview.window.lift()
         self.indicator.show(self.right, self.h, active=True)
         self.status("active")
+
+    def ruler_x(self, phone_x):
+        fraction = max(0, min(1, phone_x / (self.width - 1)))
+        return self.left + round(fraction * (self.right - self.left - 1))
 
     def active(self, now):
         if user.GetAsyncKeyState(27) & 0x8000:
@@ -260,15 +312,33 @@ class Mouse:
         if dx or dy:
             user.SetCursorPos(self.w // 2, self.h // 2)
             self.send(dx, dy)
+            if dx:
+                # Draw immediately, then correct for Android pointer acceleration at rest.
+                self.phone_x = max(0, min(self.width - 1, self.phone_x + dx))
+                self.sync_at = now + .1
+                self.preview.show(self.left, self.right, self.h, self.ruler_x(self.phone_x))
             if dy:
                 self.up = dy < 0
         if self.pending and self.pending.done():
-            px, py = self.pending.result()
+            sample = self.pending
             self.pending = None
-            if self.up and not self.buttons and py + SPRITE_HOTSPOT <= 12:
-                fraction = max(0, min(1, (px + SPRITE_HOTSPOT) / (self.width - 1)))
-                return self.leave("top", self.left + round(fraction * (self.right - self.left - 1)))
-        if self.up and not self.buttons and not self.pending and now >= self.next_check and now - self.last < .6:
+            try:
+                px, py = sample.result()
+            except ValueError:
+                if self.check_top:
+                    raise
+            else:
+                if self.check_top and self.up and not self.buttons and py + SPRITE_HOTSPOT <= 12:
+                    return self.leave("top", self.ruler_x(px + SPRITE_HOTSPOT))
+                if self.sync_at is None:
+                    self.phone_x = px + SPRITE_HOTSPOT
+                    self.preview.show(self.left, self.right, self.h, self.ruler_x(self.phone_x))
+        check_top = self.up and now - self.last < .6
+        sync_due = self.sync_at is not None and now >= self.sync_at
+        if (check_top or sync_due) and not self.buttons and not self.pending and now >= self.next_check:
+            self.check_top = check_top
+            if sync_due:
+                self.sync_at = None
             self.pending = self.worker.submit(self.usb.pointer)
             self.next_check = now + .035
 

@@ -2,9 +2,11 @@
 
 ## About
 
-**Setup version:** 1.2.0 · **Status:** Released · **Release date:** 5 December 2026 · **Reference device:** Xiaomi Mi A3 connected by USB.
+**Setup version:** 1.2.1 · **Status:** Released · **Release date:** 5 December 2026 · **Reference device:** Xiaomi Mi A3 connected by USB.
 
-The Windows panel runs on three pages: home, calendar and processes. The home page combines the four-tube clock, media player, Skydimo controls, application shortcuts and system metrics. Version 1.2.0 adds [Android Mouse](#android-mouse-over-usb), a collapsible SkyDima menu, application toggles and a microphone status helper. The components can be installed separately on an existing Windows PhoneBox setup. The pointer bridge is experimental and adapts [Ubuntu revision 18](../../ubuntu/android-mouse/README.md) to Windows.
+The Windows panel runs on three pages: home, calendar and processes. The home page combines the four-tube clock, media player, Skydimo controls, application shortcuts and system metrics. Version 1.2.0 introduced [Android Mouse](#android-mouse-over-usb), a collapsible SkyDima menu, application toggles and a microphone status helper. The components can be installed separately on an existing Windows PhoneBox setup. The pointer bridge is experimental and adapts [Ubuntu revision 18](../../ubuntu/android-mouse/README.md) to Windows.
+
+Version 1.2.1 keeps the position scale visible during Android control and protects the entry strip from the auto-hidden Windows taskbar. To upgrade from 1.2.0, return to Windows, stop the Android Mouse helper, back up `android_mouse.py`, replace it with [the updated file](android_mouse.py) and start the existing shortcut. To undo this update, stop the helper and restore the saved file before restarting it.
 
 Version 1.1.1 adds a flowing amber background to the home and calendar pages. Three pools of light drift, stretch and merge in a 60-second loop. The animated WebP contains 1,200 frames at 20 fps. [Download the background](background/amber-flow.webp?raw=1)
 
@@ -14,11 +16,11 @@ Version 1.1 introduced the blinking colon in the four-tube clock. The two upper 
 
 ### Android Mouse over USB
 
-Move into the bottom 90 pixels between the last pinned app and the system tray. A scale with quarter marks and a green pointer previews the destination. Only the last pixel row activates the handoff after a 25 ms dwell. The Android icon turns from gray to green on capture. Move through the top of the phone to return at the corresponding horizontal position, or press Esc to return at the entry position. The pointer also returns after two seconds without initial input or 30 seconds total.
+Move into the bottom 90 pixels between the last pinned app and the system tray. A scale with quarter marks and a green pointer previews the destination. Only the last pixel row activates the handoff after a 25 ms dwell. The Android icon turns from gray to green on capture. The scale stays visible and its arrow follows horizontal movement. The helper estimates the position immediately and corrects it using Android pointer coordinates after movement settles. Move through the top of the phone to return at the corresponding horizontal position, or press Esc to return at the entry position. The pointer also returns after two seconds without initial input or 30 seconds total.
 
 1. Use an authorized USB connection to one awake phone. Confirm that the Windows agent has a working ADB path and USB device selected. The helper reads these locally from `%APPDATA%\PhoneBox\config.json`. It uses Android UHID and the Mi A3 pointer surface format. Use Python 3.11+ with Tk. Back up any previous helper files and startup shortcut before replacing them. Exit the previous helper while the pointer is on Windows.
 2. Create `%LOCALAPPDATA%\PhoneBox\AndroidMouse` and save [android_mouse.py](android_mouse.py) and [android_usb.py](android_usb.py) there. Download [scrcpy-server-v5.0.1](https://github.com/Genymobile/scrcpy/releases/download/v5.0.1/scrcpy-server-v5.0.1) into the same folder. Check it with `Get-FileHash .\scrcpy-server-v5.0.1` from that directory. The expected SHA-256 is `764eb6f79811d5211fe9df341120882ba9994c7a61b897d7bf3fb662e53bc536`.
-3. Check `entry_span()` before starting. The measured range is x = 2468–3327 on a 3840 × 2160 primary monitor at 150% scaling. The offsets are calibrated to the reference taskbar. Adjust them for other pinned apps and tray widths. The scale passes clicks through. The taskbar can auto-hide.
+3. Check `entry_span()` before starting. The measured range is x = 2468–3327 on a 3840 × 2160 primary monitor at 150% scaling. The offsets are calibrated to the reference taskbar. Adjust them for other pinned apps and tray widths. The scale passes clicks through. When the primary taskbar is hidden, a separate two-pixel overlay receives hover inside the entry strip. Move to the bottom edge outside this strip to reveal the taskbar. An already open taskbar still allows entry.
 4. Run `python -B android_mouse.py` in that folder. After testing, stop the foreground copy and create a shortcut in `shell:startup` targeting your Python installation’s `pythonw.exe` with arguments `-B "<absolute path to android_mouse.py>"`. Start it once. Check `status.txt` beside the helper for the latest state.
 
 The helper prepares a control-only scrcpy connection at startup and releases it after five idle minutes. Reconnection can take longer. Video, audio and clipboard synchronization are disabled. The virtual mouse exists only during handoff and capture. A full-screen foreground window or held mouse button inhibits entry.
@@ -68,7 +70,9 @@ Use the Windows agent's page editor and Git for Windows. The [clock patch](clock
 
 ## Check
 
-**5 December 2026, Windows 11 and Xiaomi Mi A3 over USB.** Test both ends and the middle with the taskbar hidden and visible. The 860-pixel strip maps proportionally to all 1,560 phone pixels. The last Windows position before capture determines the landing point, 32 pixels below the top. The measured endpoints were 0 and 1559. Five prepared entries took 135–228 ms (median 162 ms) from synthetic edge motion to helper activation. Four top-edge returns took 78–108 ms. These timings measure software events. Esc also restored the entry position.
+**1.2.1 · 5 December 2026.** On the Xiaomi Mi A3, five consecutive entries through the protected strip left the taskbar hidden. Windows revealed it one pixel outside each end. With the taskbar already open, entry and return also succeeded. In a follow-up test the marker moved from the first quarter to the midpoint while the Android icon stayed green. The cursor returned at x = 2898 and the scale disappeared.
+
+**1.2.0 · 5 December 2026, Windows 11 and Xiaomi Mi A3 over USB.** Test both ends and the middle with the taskbar hidden and visible. The 860-pixel strip maps proportionally to all 1,560 phone pixels. The last Windows position before capture determines the landing point, 32 pixels below the top. The measured endpoints were 0 and 1559. Five prepared entries took 135–228 ms (median 162 ms) from synthetic edge motion to helper activation. Four top-edge returns took 78–108 ms. These timings measure software events. Esc also restored the entry position.
 
 Check all four lighting modes, then collapse the menu. On the reference setup the controller confirmed all four modes using a locally configured ID. The portable automatic selection path has only been syntax-checked. Microphone state refreshed and the agent log showed no repeat shortcut failures for five minutes. Check the microphone against Windows Sound settings and test app toggles on the target PC. The startup shortcut launched successfully. A fresh login is untested.
 
