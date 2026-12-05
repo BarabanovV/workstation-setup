@@ -27,6 +27,8 @@ try {
 }
 
 AppWindow(exe) {
+    if exe = "chrome.exe"
+        return ChromeWindow()
     ; Topmost ordinary window first, including minimized windows but excluding tray helpers.
     for hwnd in WinGetList("ahk_exe " exe) {
         try {
@@ -35,6 +37,58 @@ AppWindow(exe) {
         }
     }
     return 0
+}
+
+ChromeWindow() {
+    ; A window on another desktop is cloaked, but still has WS_VISIBLE.
+    DetectHiddenWindows true
+    other := 0
+    for hwnd in WinGetList("ahk_class Chrome_WidgetWin_1 ahk_exe chrome.exe") {
+        try {
+            if !DllCall("IsWindowVisible", "Ptr", hwnd) || (WinGetExStyle(hwnd) & 0x80)
+                continue
+            if DllCall("GetAncestor", "Ptr", hwnd, "UInt", 3, "Ptr") != hwnd || !WinGetTitle(hwnd)
+                continue
+            cloaked := 0
+            DllCall("dwmapi\DwmGetWindowAttribute", "Ptr", hwnd, "UInt", 14, "UInt*", &cloaked, "UInt", 4)
+            if !cloaked
+                return hwnd
+            if !other && (cloaked & 2)
+                other := hwnd
+        }
+    }
+    return other
+}
+
+SwitchToChromeDesktop(hwnd) {
+    desktop := ComObject("{AA509086-5CA9-4C25-8F95-589D3C07B48A}", "{A5CD92FF-29BE-454C-8D04-D82879FB3F1B}")
+    current := 0
+    ComCall(3, desktop, "Ptr", hwnd, "Int*", &current)
+    if current
+        return
+    id := Buffer(16)
+    ComCall(4, desktop, "Ptr", hwnd, "Ptr", id)
+    target := ""
+    Loop 16
+        target .= Format("{:02X}", NumGet(id, A_Index - 1, "UChar"))
+    key := "HKCU\Software\Microsoft\Windows\CurrentVersion\Explorer\VirtualDesktops"
+    ids := RegRead(key, "VirtualDesktopIDs")
+    Loop StrLen(ids) // 32 {
+        from := InStr(ids, RegRead(key, "CurrentVirtualDesktop"))
+        dest := InStr(ids, target)
+        if !from || !dest || from = dest
+            break
+        SendEvent(from < dest ? "^#{Right}" : "^#{Left}")
+        deadline := A_TickCount + 1200
+        while InStr(ids, RegRead(key, "CurrentVirtualDesktop")) = from && A_TickCount < deadline
+            Sleep 20
+        if InStr(ids, RegRead(key, "CurrentVirtualDesktop")) = from
+            break
+        Sleep 150
+    }
+    ComCall(3, desktop, "Ptr", hwnd, "Int*", &current)
+    if !current
+        throw Error("Chrome desktop did not become active.")
 }
 
 ToggleWindow(exe, appId) {
@@ -54,6 +108,8 @@ ToggleWindow(exe, appId) {
         return
     }
     ; WinActivate restores a minimized window to its previous size.
+    if exe = "chrome.exe"
+        SwitchToChromeDesktop(hwnd)
     WinActivate(hwnd)
     if !WinWaitActive(hwnd,, 2)
         throw Error("The window did not become active.")

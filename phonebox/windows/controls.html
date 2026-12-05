@@ -34,6 +34,7 @@
   .modes button, #lights-status { font-size: clamp(7px, calc(var(--key) * .195), 10px); }
   .modes button[aria-pressed="true"] { background: #3c3024; border-color: #946e42; color: #ffcf93; }
   .modes button[data-pending="true"] { border-style: dashed; border-color: #bdac96; }
+  #mic[data-state="silent"] svg { color: #ffbe55; }
   #mic[data-state="live"] svg { color: #82d1bd; }
   #mic[data-state="muted"] svg { color: #f49e97; }
   #mic .slash { display: none; }
@@ -134,11 +135,11 @@
     }
     const source = online ? value('windows-mic') : 'unavailable';
     if (source === pendingMic || now >= micDeadline) pendingMic = '';
-    const known = source === 'live' || source === 'muted';
+    const known = ['live', 'muted', 'silent'].includes(source);
     const label = !online ? 'Нет связи' : !known ? 'Недоступен' : pendingMic ? 'Меняю…' :
-      source === 'live' ? 'Включён' : 'Выключен';
+      source === 'silent' ? 'Нет сигн.' : source === 'live' ? 'Вкл' : 'Выкл';
     mic.dataset.state = source;
-    if (known) mic.setAttribute('aria-pressed', String(source === 'live'));
+    if (known) mic.setAttribute('aria-pressed', String(source !== 'muted'));
     else mic.removeAttribute('aria-pressed');
     if (micStatus.textContent !== label) micStatus.textContent = label;
     mic.disabled = !known || Boolean(pendingMic);
@@ -165,7 +166,7 @@
   });
   mic.addEventListener('click', () => {
     if (mic.disabled) return;
-    pendingMic = mic.dataset.state === 'live' ? 'muted' : 'live';
+    pendingMic = mic.dataset.state === 'muted' ? 'live' : 'muted';
     micDeadline = performance.now() + 3000;
     runShortcut('mic');
     update();

@@ -2,9 +2,11 @@
 
 ## About
 
-**Setup version:** 1.2.3 · **Status:** Released · **Release date:** 5 December 2026 · **Reference device:** Xiaomi Mi A3 connected by USB.
+**Setup version:** 1.3.0 · **Status:** Released · **Release date:** 6 December 2026 · **Reference device:** Xiaomi Mi A3 connected by USB.
 
 The Windows panel runs on three pages: home, calendar and processes. The home page combines the four-tube clock, media player, Skydimo controls, application shortcuts and system metrics. Version 1.2.0 introduced [Android Mouse](#android-mouse-over-usb), a collapsible SkyDima menu, application toggles and a microphone status helper. The components can be installed separately on an existing Windows PhoneBox setup. The pointer bridge is experimental and adapts [Ubuntu revision 18](../../ubuntu/android-mouse/README.md) to Windows.
+
+Version 1.3.0 updates the [home controls](#home-controls). SkyDima buttons find the running controller through the Windows TCP table. The microphone button uses Windows Core Audio and can show a tray indicator. The Chrome button follows an existing browser window across virtual desktops. The reference setup also disables session completion pop-ups.
 
 Version 1.2.3 narrows the Android Mouse preview to the bottom 24 pixels and speeds up dismissal when the pointer leaves. The helper requests 1 ms Windows timer resolution and schedules a 2 ms position check only while aiming. It releases the timer request when the preview closes or Android takes control.
 
@@ -12,7 +14,7 @@ Version 1.2.2 restores access to the auto-hidden taskbar and Android Mouse when 
 
 Version 1.2.1 keeps the position scale visible during Android control and protects the entry strip from the auto-hidden Windows taskbar.
 
-To upgrade from 1.2.0 through 1.2.2, return to Windows, stop the Android Mouse helper, back up `android_mouse.py`, replace it with [the updated file](android_mouse.py) and start the existing shortcut. To undo this update, stop the helper and restore the saved file before restarting it.
+To upgrade Android Mouse from 1.2.0 through 1.2.2, return to Windows, stop the Android Mouse helper, back up `android_mouse.py`, replace it with [the updated file](android_mouse.py) and start the existing shortcut. To undo this update, stop the helper and restore the saved file before restarting it.
 
 Version 1.1.1 adds a flowing amber background to the home and calendar pages. Three pools of light drift, stretch and merge in a 60-second loop. The animated WebP contains 1,200 frames at 20 fps. [Download the background](background/amber-flow.webp?raw=1)
 
@@ -49,11 +51,27 @@ Back up the current controls HTML and shortcut definitions privately. Save [cont
 | --- | --- | --- |
 | `panel-status`, `mic` | Python’s `pythonw.exe` | [panel_mic.py](panel_mic.py) followed by the shortcut ID |
 | `chatgpt-window`, `chrome-window`, `spotify-window`, `telegram-window` | AutoHotkey v2 | [Toggle-AppWindow.ahk](Toggle-AppWindow.ahk) followed by the shortcut ID |
-| `skydimo-off`, `skydimo-screen`, `skydimo-up`, `skydimo-right` | Node.js 22.4+ with built-in WebSocket | [Switch-Skydimo.cjs](Switch-Skydimo.cjs) followed by `off`, `screen`, `music`, `sync`, respectively |
+| `skydimo-off`, `skydimo-screen`, `skydimo-up`, `skydimo-right` | AutoHotkey v2 | [PanelButton.ahk](PanelButton.ahk), then `off`, `screen`, `music` or `sync` respectively, then [Switch-Skydimo.cjs](Switch-Skydimo.cjs) |
 
-Check the Store app IDs and Chrome Default profile in the AutoHotkey script against local installations. An active app minimizes on a second press. A minimized or background app comes forward. Tap the SkyDima logo to expand or collapse Off, Sync, Music ↑ and Music →. The published helper selects a single SK0L27 on output `out1`. For multiple controllers, set `SKYDIMO_DEVICE_ID` privately in the agent environment and restart the agent. SkyDimo Core must be installed in its standard Program Files folder.
+#### SkyDima
 
-The microphone helper uses the Windows agent’s loopback controls API on port 8765. One monitor publishes changes and refreshes `windows-mic` every 20 seconds. The widget requests the monitor when status expires. Replace both previous microphone bindings together. The previous status executable was blocked by Windows application control, producing repeated “ПК не ответил” messages.
+Keep both files in a stable folder. For example, the Sync arguments are `"<folder>\PanelButton.ahk" screen "<folder>\Switch-Skydimo.cjs"`. Replace both placeholders with the actual folder. Install SkyDimo Core in its default Program Files folder and use Node.js 22.4+ with built-in WebSocket. The launcher checks the `SKYDIMO_NODE` environment variable for the absolute path to node.exe, then the standard Node.js installation and the bundled runtime used on the reference PC. Restart the agent after changing its environment.
+
+The launcher finds the loopback listener owned by SkyDimo Core. A missing port triggers the original PowerShell discovery and startup path. Existing direct Node.js bindings also work through that fallback. The published script selects a single SK0L27 on output `out1`. For multiple controllers, set `SKYDIMO_DEVICE_ID` privately in the agent environment. Tap the logo to expand or collapse Off, Sync, Music ↑ and Music →. The highlighted mode follows the controller’s confirmation.
+
+#### Microphone
+
+Stop the previous microphone monitor before replacing its files. Update both microphone bindings and the widget together. Run `pythonw.exe "<folder>\panel_mic.py" panel-status` once or open the widget and wait for it to request status. The button signals the resident monitor, which toggles the default Windows input and reads the resulting state. The monitor publishes changes to `windows-mic` on the local agent at port 8765 and refreshes the value every 20 seconds.
+
+For the optional Windows tray icon, place [mic_tray.py](mic_tray.py) alongside the monitor and install Pillow in the same Python environment. Green means Windows has the input enabled, red means muted, and gray means unavailable. The widget labels are **Вкл** and **Выкл**. An amber **Нет сигн.** appears when an application is using the input and the meter stays at zero for about 0.8 seconds. The helper reads the Windows level meter without opening a recording stream.
+
+The SoloCast touch sensor changed the microphone LED without changing the Windows mute flag during testing. Silence can have several causes. Use the physical LED to confirm a hardware mute.
+
+#### Applications and notifications
+
+Check the Store app IDs and Chrome Default profile in the AutoHotkey script against local installations. A second press minimizes the active app. For Chrome, the script first looks on the current desktop and then checks other desktops. If it finds an existing window elsewhere, it switches desktops with Ctrl+Win+Left or Right and activates that window. If none exists, it launches Chrome.
+
+In the Windows agent’s Display settings, turn off the session completion toast (`display.finishToast`) to suppress completion banners for all sessions. The reference configuration keeps `codexBar.codexLiveQuota` enabled for quota display.
 
 ### Animated background (1.1.1)
 
@@ -86,6 +104,13 @@ Use the Windows agent's page editor and Git for Windows. The [clock patch](clock
 
 ## Check
 
+**1.3.0 · 6 December 2026.** Test a lighting change, a microphone toggle and Chrome from another desktop. Restore the previous lighting and microphone states after testing.
+
+- The Windows agent took 1,519–1,610 ms to receive SkyDima confirmation through the original shortcuts. The final warm run took 168 ms for Music ↑, 220 ms for Music → and 174 ms for Sync. The first run after installation took about 1.1 seconds. From a scripted click release on the Xiaomi Mi A3, confirmation took 218–246 ms. These measurements end at the agent’s receipt of controller status.
+- Windows Core Audio and the published mute state agreed after toggling both ways. The phone showed the updated labels. The meter test distinguished an idle input from an active stream with zero signal. Physical sensor detection remains unverified.
+- The Xiaomi shortcut switched from desktop one to the original Chrome window on desktop two. Further presses minimized and restored that window. The agent confirmed that completion toasts were off and quota display was enabled.
+
+
 **1.2.3 · 5 December 2026.** On the reference PC, the scale appeared 24 pixels from the bottom and disappeared at 25. Across ten scripted exits including a cancelled handoff, the median time from cursor movement to the sampled screen pixel returning to its background color fell from about 21 ms to 8 ms. A USB handoff to the Xiaomi Mi A3 and return through the top succeeded with the taskbar hidden. The Windows agent returned all three saved titles. The phone’s accessibility view did not expose the titles for verification.
 
 **1.2.2 · 5 December 2026.** With ChatGPT maximized and focused, the taskbar appeared one pixel outside each end of the strip and hid again. Moving back into the protected area after each reveal kept the taskbar hidden. Two USB handoffs to the Xiaomi Mi A3 returned at the original horizontal positions (2683 and 3112). We switched among three Windows virtual desktops and verified the handoffs on the first desktop. Full-screen games remain untested.
@@ -111,7 +136,7 @@ Watch the separator through two full cycles. Both upper lamps should change toge
 
 **Android Mouse.** Press Esc, stop the specific helper process identified by its script path and remove its startup shortcut. Restore any backed-up files and previous shortcut. If the helper was forcibly terminated, close and reopen any affected app after saving work to clear a lingering window property. Leave shared ADB and the PhoneBox agent running.
 
-**Controls.** Restore the saved widget HTML and shortcut definitions, remove any newly added bindings, and stop the specific `panel_mic.py panel-status` process. Restore previous helper files if replaced.
+**Controls.** Restore the previous session completion setting if changed. Restore the saved widget HTML and shortcut definitions, remove any newly added bindings, and stop the specific `panel_mic.py` monitor process. Restore previous helper files if replaced.
 
 **Background.** Restore the previous Photo frame source and folder in the agent, save and reopen PhoneBox on the phone.
 

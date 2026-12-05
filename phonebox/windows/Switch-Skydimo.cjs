@@ -27,7 +27,9 @@ function findCorePort() {
 
 async function main() {
   if (!effect && mode !== 'off') throw new Error('Use screen, sync, music or off.');
-  const socket = new WebSocket('ws://127.0.0.1:' + findCorePort());
+  const port = Number(process.argv[3]);
+  const validPort = Number.isInteger(port) && port > 0 && port <= 65535;
+  const socket = new WebSocket('ws://127.0.0.1:' + (validPort ? port : findCorePort()));
   const requests = new Map();
   let nextId = 0;
   socket.onmessage = ({ data }) => {
