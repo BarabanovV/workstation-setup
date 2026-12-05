@@ -11,7 +11,7 @@ The [MIT license](LICENSE) covers this project’s original scripts, layouts and
 | Setup | Status |
 | --- | --- |
 | [Setup for Linux](phonebox/linux/README.md) | Linux 1.4 adds [SkyDimo on GNOME Wayland](phonebox/linux/skydimo/README.md) with screen sync and two music modes. Three pages, 25 actions and Russian labels. |
-| [Setup for Windows](phonebox/windows/README.md) | Windows 1.2.1 keeps the Android Mouse position scale visible during control and prevents the hidden taskbar from opening in the USB handoff area. |
+| [Setup for Windows](phonebox/windows/README.md) | Windows 1.2.2 restores taskbar access and Android Mouse handoff when a maximized window covers the bottom edge with its resize border. |
 | [Microphone button for Ubuntu](phonebox/linux/examples/microphone/README.md) | A single-page example that also reflects changes made on the PC. |
 | [Android mouse from Ubuntu](ubuntu/android-mouse/README.md) | Experimental: bottom-right entry to Android, top-edge/Escape return. Bounded live input and release checks passed; the owner accepted the core handoff. Fine-motion tuning and fresh-login acceptance remain separate checks. |
 

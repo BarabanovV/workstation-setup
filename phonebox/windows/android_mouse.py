@@ -10,6 +10,14 @@ from android_usb import Transport, SPRITE_HOTSPOT, entry_delta
 
 user = ctypes.WinDLL("user32")
 user.GetForegroundWindow.restype = wintypes.HWND
+user.IsZoomed.argtypes = [wintypes.HWND]
+user.GetPropW.argtypes = [wintypes.HWND, wintypes.LPCWSTR]
+user.GetPropW.restype = wintypes.HANDLE
+user.SetPropW.argtypes = [wintypes.HWND, wintypes.LPCWSTR, wintypes.HANDLE]
+user.RemovePropW.argtypes = [wintypes.HWND, wintypes.LPCWSTR]
+frame_bounds = ctypes.windll.dwmapi.DwmGetWindowAttribute
+frame_bounds.argtypes = [wintypes.HWND, wintypes.DWORD, ctypes.c_void_p, wintypes.DWORD]
+DWMWA_EXTENDED_FRAME_BOUNDS = 9
 user.GetWindowRect.argtypes = [wintypes.HWND, ctypes.POINTER(wintypes.RECT)]
 user.GetClassNameW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
 user.SetProcessDPIAware()
@@ -25,6 +33,19 @@ def entry_span(width):
     return width // 2 + round(548 * scale), width - round(512 * scale)
 
 
+def maximized_over_edge(window, width, height):
+    if not user.IsZoomed(window):
+        return False
+    outer = wintypes.RECT()
+    visible = wintypes.RECT()
+    return (user.GetWindowRect(window, ctypes.byref(outer))
+            and outer.left <= 0 and outer.top <= 0 and outer.right >= width and outer.bottom >= height
+            and frame_bounds(window, DWMWA_EXTENDED_FRAME_BOUNDS, ctypes.byref(visible),
+                             ctypes.sizeof(visible)) == 0
+            and visible.left == visible.top == 0 and visible.right == width
+            and visible.bottom == height - 2)
+
+
 class TaskbarShield:
     """Receive hover on the exposed edge of the auto-hidden primary taskbar."""
     def __init__(self, root):
@@ -38,6 +59,23 @@ class TaskbarShield:
         user.SetWindowLongW(handle, -20, user.GetWindowLongW(handle, -20) | 0x08000000)
         self.area = None
         self.next_check = 0
+        self.marked = set()
+
+    def clear_mark(self, window):
+        if user.GetPropW(window, "NonRudeHWND") == 1:
+            user.RemovePropW(window, "NonRudeHWND")
+        self.marked.discard(window)
+
+    def check_frame(self, w, h):
+        # Explorer can mistake a maximized app's invisible resize border for full screen.
+        for window in self.marked.copy():
+            if not maximized_over_edge(window, w, h):
+                self.clear_mark(window)
+        window = user.GetForegroundWindow()
+        if (window and window not in self.marked and maximized_over_edge(window, w, h)
+                and not user.GetPropW(window, "NonRudeHWND")
+                and user.SetPropW(window, "NonRudeHWND", 1)):
+            self.marked.add(window)
 
     def hide(self):
         if self.area is not None:
@@ -47,13 +85,16 @@ class TaskbarShield:
     def update(self, now, w, h, left, right, approaching):
         if now < self.next_check and not approaching:
             return
-        self.next_check = now + .1
+        # Re-arm on the next idle tick as soon as the taskbar slides out of view.
+        self.next_check = now + .1 if self.area else now
+        self.check_frame(w, h)
         bar = user.FindWindowW("Shell_TrayWnd", None)
         rect = wintypes.RECT()
         if not (bar and user.GetWindowRect(bar, ctypes.byref(rect))
                 and h - 2 <= rect.top < h < rect.bottom
                 and 0 <= left < right <= w and desktop_ready(w, h)):
             self.hide()
+            self.next_check = now
             return
         area = (left, right, h)
         if self.area != area:
@@ -146,7 +187,12 @@ def desktop_ready(width, height):
     user.GetClassNameW(window, name, len(name))
     if name.value in ("Progman", "WorkerW", "Shell_TrayWnd"):
         return True
-    return user.GetWindowRect(window, ctypes.byref(rect)) and not (
+    # Maximized windows can have invisible resize borders over the auto-hide edge.
+    if not user.IsZoomed(window) or frame_bounds(
+            window, DWMWA_EXTENDED_FRAME_BOUNDS, ctypes.byref(rect), ctypes.sizeof(rect)) != 0:
+        if not user.GetWindowRect(window, ctypes.byref(rect)):
+            return False
+    return not (
         rect.left <= 0 and rect.top <= 0 and rect.right >= width and rect.bottom >= height)
 
 
@@ -284,7 +330,8 @@ class Mouse:
         self.started = self.next_check = now
         self.buttons = 0
         self.up = False
-        self.root.geometry(f"{self.w}x{self.h}+0+0")
+        # Keep our input window out of Explorer's full-screen window detection.
+        self.root.geometry(f"{self.w}x{self.h - 2}+0+0")
         self.root.deiconify()
         self.root.lift()
         self.root.focus_force()
@@ -363,6 +410,8 @@ class Mouse:
         try:
             self.root.mainloop()
         finally:
+            for window in self.shield.marked.copy():
+                self.shield.clear_mark(window)
             self.worker.shutdown()
             self.usb.close()
 

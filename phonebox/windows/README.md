@@ -2,11 +2,15 @@
 
 ## About
 
-**Setup version:** 1.2.1 · **Status:** Released · **Release date:** 5 December 2026 · **Reference device:** Xiaomi Mi A3 connected by USB.
+**Setup version:** 1.2.2 · **Status:** Released · **Release date:** 5 December 2026 · **Reference device:** Xiaomi Mi A3 connected by USB.
 
 The Windows panel runs on three pages: home, calendar and processes. The home page combines the four-tube clock, media player, Skydimo controls, application shortcuts and system metrics. Version 1.2.0 introduced [Android Mouse](#android-mouse-over-usb), a collapsible SkyDima menu, application toggles and a microphone status helper. The components can be installed separately on an existing Windows PhoneBox setup. The pointer bridge is experimental and adapts [Ubuntu revision 18](../../ubuntu/android-mouse/README.md) to Windows.
 
-Version 1.2.1 keeps the position scale visible during Android control and protects the entry strip from the auto-hidden Windows taskbar. To upgrade from 1.2.0, return to Windows, stop the Android Mouse helper, back up `android_mouse.py`, replace it with [the updated file](android_mouse.py) and start the existing shortcut. To undo this update, stop the helper and restore the saved file before restarting it.
+Version 1.2.2 restores access to the auto-hidden taskbar and Android Mouse when the invisible resize border of a maximized window covers the bottom edge. The helper checks the visible frame and sets the Windows `NonRudeHWND` property on matching maximized windows with a two-pixel gap. It removes its own mark when the frame stops matching or the helper exits normally. The taskbar shield reactivates as soon as the bar slides out of view.
+
+Version 1.2.1 keeps the position scale visible during Android control and protects the entry strip from the auto-hidden Windows taskbar.
+
+To upgrade from 1.2.0 or 1.2.1, return to Windows, stop the Android Mouse helper, back up `android_mouse.py`, replace it with [the updated file](android_mouse.py) and start the existing shortcut. To undo this update, stop the helper and restore the saved file before restarting it.
 
 Version 1.1.1 adds a flowing amber background to the home and calendar pages. Three pools of light drift, stretch and merge in a 60-second loop. The animated WebP contains 1,200 frames at 20 fps. [Download the background](background/amber-flow.webp?raw=1)
 
@@ -70,6 +74,8 @@ Use the Windows agent's page editor and Git for Windows. The [clock patch](clock
 
 ## Check
 
+**1.2.2 · 5 December 2026.** With ChatGPT maximized and focused, the taskbar appeared one pixel outside each end of the strip and hid again. Moving back into the protected area after each reveal kept the taskbar hidden. Two USB handoffs to the Xiaomi Mi A3 returned at the original horizontal positions (2683 and 3112). We switched among three Windows virtual desktops and verified the handoffs on the first desktop. Full-screen games remain untested.
+
 **1.2.1 · 5 December 2026.** On the Xiaomi Mi A3, five consecutive entries through the protected strip left the taskbar hidden. Windows revealed it one pixel outside each end. With the taskbar already open, entry and return also succeeded. In a follow-up test the marker moved from the first quarter to the midpoint while the Android icon stayed green. The cursor returned at x = 2898 and the scale disappeared.
 
 **1.2.0 · 5 December 2026, Windows 11 and Xiaomi Mi A3 over USB.** Test both ends and the middle with the taskbar hidden and visible. The 860-pixel strip maps proportionally to all 1,560 phone pixels. The last Windows position before capture determines the landing point, 32 pixels below the top. The measured endpoints were 0 and 1559. Five prepared entries took 135–228 ms (median 162 ms) from synthetic edge motion to helper activation. Four top-edge returns took 78–108 ms. These timings measure software events. Esc also restored the entry position.
@@ -87,7 +93,7 @@ Watch the separator through two full cycles. Both upper lamps should change toge
 
 ## Roll back
 
-**Android Mouse.** Press Esc, stop the specific helper process identified by its script path and remove its startup shortcut. Restore any backed-up files and previous shortcut. Leave shared ADB and the PhoneBox agent running.
+**Android Mouse.** Press Esc, stop the specific helper process identified by its script path and remove its startup shortcut. Restore any backed-up files and previous shortcut. If the helper was forcibly terminated, close and reopen any affected app after saving work to clear a lingering window property. Leave shared ADB and the PhoneBox agent running.
 
 **Controls.** Restore the saved widget HTML and shortcut definitions, remove any newly added bindings, and stop the specific `panel_mic.py panel-status` process. Restore previous helper files if replaced.
 
