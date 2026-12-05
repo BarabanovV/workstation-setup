@@ -212,6 +212,7 @@ class Mouse:
         self.root.report_callback_exception = self.error
         self.indicator = AndroidIndicator(self.root)
         self.preview = EntryPreview(self.root)
+        self.fast_timer = False
         self.shield = TaskbarShield(self.root)
         self.preparing = self.worker.submit(self.usb.connect)
         self.near = False
@@ -292,7 +293,11 @@ class Mouse:
             self.preparing = self.worker.submit(self.usb.prepare)
         self.near = True
         self.last = now
-        self.preview.show(left, right, h, x)
+        # Keep USB preparation early, but show the ruler only close to the edge.
+        if y >= h - 24:
+            self.preview.show(left, right, h, x)
+        elif self.preview.window.winfo_ismapped():
+            self.preview.hide()
         if y != h - 1:
             self.hover = None
             return
@@ -404,12 +409,22 @@ class Mouse:
                 self.phase = "idle"
         except Exception as exc:
             self.leave(type(exc).__name__, disconnect=True)
-        self.root.after(6 if self.near else 16, self.tick)
+        # Use finer timer resolution only while aiming at the phone.
+        aiming = self.phase in ("idle", "starting") and self.preview.window.winfo_ismapped()
+        if aiming and not self.fast_timer:
+            self.fast_timer = ctypes.windll.winmm.timeBeginPeriod(1) == 0
+        elif not aiming and self.fast_timer:
+            ctypes.windll.winmm.timeEndPeriod(1)
+            self.fast_timer = False
+        delay = 6 if self.near else 16
+        self.root.after(2 if aiming else delay, self.tick)
 
     def run(self):
         try:
             self.root.mainloop()
         finally:
+            if self.fast_timer:
+                ctypes.windll.winmm.timeEndPeriod(1)
             for window in self.shield.marked.copy():
                 self.shield.clear_mark(window)
             self.worker.shutdown()

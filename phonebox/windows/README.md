@@ -2,15 +2,17 @@
 
 ## About
 
-**Setup version:** 1.2.2 · **Status:** Released · **Release date:** 5 December 2026 · **Reference device:** Xiaomi Mi A3 connected by USB.
+**Setup version:** 1.2.3 · **Status:** Released · **Release date:** 5 December 2026 · **Reference device:** Xiaomi Mi A3 connected by USB.
 
 The Windows panel runs on three pages: home, calendar and processes. The home page combines the four-tube clock, media player, Skydimo controls, application shortcuts and system metrics. Version 1.2.0 introduced [Android Mouse](#android-mouse-over-usb), a collapsible SkyDima menu, application toggles and a microphone status helper. The components can be installed separately on an existing Windows PhoneBox setup. The pointer bridge is experimental and adapts [Ubuntu revision 18](../../ubuntu/android-mouse/README.md) to Windows.
+
+Version 1.2.3 narrows the Android Mouse preview to the bottom 24 pixels and speeds up dismissal when the pointer leaves. The helper requests 1 ms Windows timer resolution and schedules a 2 ms position check only while aiming. It releases the timer request when the preview closes or Android takes control.
 
 Version 1.2.2 restores access to the auto-hidden taskbar and Android Mouse when the invisible resize border of a maximized window covers the bottom edge. The helper checks the visible frame and sets the Windows `NonRudeHWND` property on matching maximized windows with a two-pixel gap. It removes its own mark when the frame stops matching or the helper exits normally. The taskbar shield reactivates as soon as the bar slides out of view.
 
 Version 1.2.1 keeps the position scale visible during Android control and protects the entry strip from the auto-hidden Windows taskbar.
 
-To upgrade from 1.2.0 or 1.2.1, return to Windows, stop the Android Mouse helper, back up `android_mouse.py`, replace it with [the updated file](android_mouse.py) and start the existing shortcut. To undo this update, stop the helper and restore the saved file before restarting it.
+To upgrade from 1.2.0 through 1.2.2, return to Windows, stop the Android Mouse helper, back up `android_mouse.py`, replace it with [the updated file](android_mouse.py) and start the existing shortcut. To undo this update, stop the helper and restore the saved file before restarting it.
 
 Version 1.1.1 adds a flowing amber background to the home and calendar pages. Three pools of light drift, stretch and merge in a 60-second loop. The animated WebP contains 1,200 frames at 20 fps. [Download the background](background/amber-flow.webp?raw=1)
 
@@ -18,9 +20,19 @@ Version 1.1 introduced the blinking colon in the four-tube clock. The two upper 
 
 ## Apply
 
+### Page titles
+
+In the Windows agent’s page editor, record the current titles and rename the three existing pages in place. Keep their IDs, widget bindings and order. Save and check the page list for the selected phone.
+
+| Page ID | Title |
+| --- | --- |
+| `windows` | Windows Home |
+| `windows-calendar` | Календарь |
+| `procs` | Процессы |
+
 ### Android Mouse over USB
 
-Move into the bottom 90 pixels between the last pinned app and the system tray. A scale with quarter marks and a green pointer previews the destination. Only the last pixel row activates the handoff after a 25 ms dwell. The Android icon turns from gray to green on capture. The scale stays visible and its arrow follows horizontal movement. The helper estimates the position immediately and corrects it using Android pointer coordinates after movement settles. Move through the top of the phone to return at the corresponding horizontal position, or press Esc to return at the entry position. The pointer also returns after two seconds without initial input or 30 seconds total.
+Between the last pinned app and the system tray, USB preparation starts in the bottom 90 pixels. The preview appears only in the bottom 24 pixels. A scale with quarter marks and a green pointer previews the destination. Only the last pixel row activates the handoff after a 25 ms dwell. The Android icon turns from gray to green on capture. The scale stays visible and its arrow follows horizontal movement. The helper estimates the position immediately and corrects it using Android pointer coordinates after movement settles. Move through the top of the phone to return at the corresponding horizontal position, or press Esc to return at the entry position. The pointer also returns after two seconds without initial input or 30 seconds total.
 
 1. Use an authorized USB connection to one awake phone. Confirm that the Windows agent has a working ADB path and USB device selected. The helper reads these locally from `%APPDATA%\PhoneBox\config.json`. It uses Android UHID and the Mi A3 pointer surface format. Use Python 3.11+ with Tk. Back up any previous helper files and startup shortcut before replacing them. Exit the previous helper while the pointer is on Windows.
 2. Create `%LOCALAPPDATA%\PhoneBox\AndroidMouse` and save [android_mouse.py](android_mouse.py) and [android_usb.py](android_usb.py) there. Download [scrcpy-server-v5.0.1](https://github.com/Genymobile/scrcpy/releases/download/v5.0.1/scrcpy-server-v5.0.1) into the same folder. Check it with `Get-FileHash .\scrcpy-server-v5.0.1` from that directory. The expected SHA-256 is `764eb6f79811d5211fe9df341120882ba9994c7a61b897d7bf3fb662e53bc536`.
@@ -74,6 +86,8 @@ Use the Windows agent's page editor and Git for Windows. The [clock patch](clock
 
 ## Check
 
+**1.2.3 · 5 December 2026.** On the reference PC, the scale appeared 24 pixels from the bottom and disappeared at 25. Across ten scripted exits including a cancelled handoff, the median time from cursor movement to the sampled screen pixel returning to its background color fell from about 21 ms to 8 ms. A USB handoff to the Xiaomi Mi A3 and return through the top succeeded with the taskbar hidden. The Windows agent returned all three saved titles. The phone’s accessibility view did not expose the titles for verification.
+
 **1.2.2 · 5 December 2026.** With ChatGPT maximized and focused, the taskbar appeared one pixel outside each end of the strip and hid again. Moving back into the protected area after each reveal kept the taskbar hidden. Two USB handoffs to the Xiaomi Mi A3 returned at the original horizontal positions (2683 and 3112). We switched among three Windows virtual desktops and verified the handoffs on the first desktop. Full-screen games remain untested.
 
 **1.2.1 · 5 December 2026.** On the Xiaomi Mi A3, five consecutive entries through the protected strip left the taskbar hidden. Windows revealed it one pixel outside each end. With the taskbar already open, entry and return also succeeded. In a follow-up test the marker moved from the first quarter to the midpoint while the Android icon stayed green. The cursor returned at x = 2898 and the scale disappeared.
@@ -92,6 +106,8 @@ Watch the separator through two full cycles. Both upper lamps should change toge
 | Windows agent and local files | Readback matched the new clock HTML. All other settings matched the pre-change snapshot. Applying and reversing the patch reproduced the original widget byte for byte. |
 
 ## Roll back
+
+**Page titles.** Restore the recorded titles in the page editor and save. The previous reference titles were Windows · Музыка, Календарь and Processes.
 
 **Android Mouse.** Press Esc, stop the specific helper process identified by its script path and remove its startup shortcut. Restore any backed-up files and previous shortcut. If the helper was forcibly terminated, close and reopen any affected app after saving work to clear a lingering window property. Leave shared ADB and the PhoneBox agent running.
 
