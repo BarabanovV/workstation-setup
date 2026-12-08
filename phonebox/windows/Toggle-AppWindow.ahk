@@ -28,6 +28,11 @@ NetflixProcess() {
     return 0
 }
 
+if A_Args.Length = 1 && A_Args[1] = "scene-watch" {
+    WatchNetflix()
+    ExitApp
+}
+
 apps := Map(
     "netflix-window", ["msedge.exe", "Netflix"],
     "chatgpt-window", ["ChatGPT.exe", "OpenAI.Codex_2p2nqsd0c76g0!App"],
@@ -51,6 +56,60 @@ try {
     ExitApp 1
 } finally {
     DllCall("CloseHandle", "Ptr", gate)
+}
+if app[2] = "Netflix"
+    Run('"' A_AhkPath '" "' A_ScriptFullPath '" scene-watch',, "Hide")
+
+SceneDir() {
+    return IniRead(A_ScriptDir "\SceneLight.ini", "SceneLight", "Directory", A_ScriptDir "\SceneLight")
+}
+
+ClearFocus(marker) {
+    if FileExist(marker)
+        try FileDelete(marker)
+}
+
+WatchNetflix() {
+    dir := SceneDir()
+    if !FileExist(dir "\skydimo.cjs")
+        return
+    lock := DllCall("CreateMutex", "Ptr", 0, "Int", true, "Str", "Local\PhoneBoxSceneLight", "Ptr")
+    if !lock || A_LastError = 183
+        return
+    node := EnvGet("SKYDIMO_NODE")
+    if !node
+        node := EnvGet("USERPROFILE") "\.cache\codex-runtimes\codex-primary-runtime\dependencies\node\bin\node.exe"
+    if !FileExist(node)
+        return
+    pid := DllCall("GetCurrentProcessId", "UInt")
+    try {
+        Run('"' node '" "' dir '\skydimo.cjs" auto ' pid, dir, "Hide", &child)
+        marker := dir "\focus-" pid ".tmp"
+        OnExit((*) => ClearFocus(marker))
+        misses := 0
+        hwnd := 0
+        while ProcessExist(child) {
+            if !hwnd || !WinExist("ahk_id " hwnd) {
+                hwnd := AppWindow("msedge.exe")
+                if !hwnd {
+                    ClearFocus(marker)
+                    if ++misses >= 3
+                        break
+                    Sleep 500
+                    continue
+                }
+                misses := 0
+            }
+            active := WinActive("ahk_id " hwnd) && WinGetMinMax(hwnd) != -1
+            if active && !FileExist(marker)
+                FileAppend("1", marker)
+            else if !active
+                ClearFocus(marker)
+            Sleep 300
+        }
+    } catch Error as e {
+        FileAppend(e.Message "`n", A_ScriptDir "\window-toggle.log", "UTF-8")
+    }
 }
 
 AppWindow(exe) {
@@ -110,8 +169,11 @@ FocusWorkspace(hwnd) {
 ToggleWindow(exe, appId) {
     hwnd := AppWindow(exe)
     if !hwnd {
-        if appId = "Netflix"
-            Run('"' EnvGet("ProgramFiles(x86)") '\Microsoft\Edge\Application\msedge.exe" --user-data-dir="' NetflixDir() '" --no-first-run --no-default-browser-check --app=https://www.netflix.com/')
+        if appId = "Netflix" {
+            ext := SceneDir() "\edge"
+            flag := FileExist(ext "\manifest.json") ? ' --load-extension="' ext '"' : ""
+            Run('"' EnvGet("ProgramFiles(x86)") '\Microsoft\Edge\Application\msedge.exe" --user-data-dir="' NetflixDir() '" --no-first-run --no-default-browser-check' flag ' --app=https://www.netflix.com/')
+        }
         else if appId
             Run('explorer.exe "shell:AppsFolder\' appId '"')
         else

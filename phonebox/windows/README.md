@@ -161,3 +161,5 @@ If the widget has since been edited, copy its current HTML into a fresh working 
 ## Reproducing the setup on another PC
 
 Installation on a second PC is untested. To check a new installation, record the Windows build, agent and Android app versions, page sources and restore commands. Verify microphone state from both the phone and Windows Sound settings. Test appending the pages to an existing layout and removing them again, including its shortcut bindings. [How the two agents share one phone](../README.md)
+
+**Optional SceneLight companion.** See [setup and tests](SceneLight/README.md) for automatic SkyDimo lighting with the Netflix launcher.

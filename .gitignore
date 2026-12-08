@@ -4,3 +4,4 @@ local.json
 __pycache__/
 *.pyc
 node_modules/
+/phonebox/windows/SceneLight/focus-*.tmp

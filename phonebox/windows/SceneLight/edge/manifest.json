@@ -1,0 +1,9 @@
+{
+  "name":"SceneLight · Netflix",
+  "description":"Автоматическая подсветка по миниатюрам Netflix. Нажмите значок для остановки или возобновления.",
+  "manifest_version":3,"version":"0.2.0",
+  "action":{"default_title":"SceneLight · автоподсветка"},
+  "background":{"service_worker":"worker.js"},
+  "host_permissions":["http://127.0.0.1/*"],
+  "content_scripts":[{"matches":["https://www.netflix.com/*"],"js":["scene.js","probe.js"],"run_at":"document_idle"}]
+}
