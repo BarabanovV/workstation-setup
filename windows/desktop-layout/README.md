@@ -24,7 +24,39 @@ Each section names one executable. The script selects a single matching main win
 
 To check the configuration without launching or moving apps, run the script with `--check`. Exit codes are 0 for success, 1 for timeout and 2 for invalid configuration.
 
-## Start at sign-in
+## Start the desktop session at sign-in
+
+Use [Start-Desktop-Session.ahk](Start-Desktop-Session.ahk) to start the layout and optional helpers from one scheduled task. It launches independent programs without waiting for each to finish. The microphone helper waits for the local PhoneBox agent. Actual startup time depends on Explorer, the apps and the hardware.
+
+### Configure
+
+1. Keep this folder in a permanent location. Install AutoHotkey v2 and review both INI files before running anything. The default [Desktop-Session.ini](Desktop-Session.ini) enables only the [window layout](Desktop-Layout.ini) described above.
+2. Set `Layout=0` to skip window restoration. With `Layout=1`, placing [Ubuntu-Desktops.ahk](https://github.com/BarabanovV/ubuntu-desktops-ahk) alongside the layout script also enables the desktop switcher.
+3. For [PhoneBox](../../phonebox/windows/README.md), uncomment the relevant lines in `[PhoneBox]`. Point `Agent` and `Mouse` to your own shortcuts. For microphone status, set `Microphone` to the installed `panel_mic.py` and `Python` to its Python interpreter. If omitted, the interpreter defaults to the target of the Mouse shortcut. The agent must respond on `127.0.0.1:8765` within 60 seconds.
+4. To start the desktop version of Wallpaper Atlas early, set `WallpaperAtlas=1`. This uses its enabled per-user Windows Run entry. Atlas handles the later regular launch with its single-instance check.
+5. Under `[Shortcuts]`, add one `Label=path` per program. For example, copy your Skydimo screen shortcut to a `Shortcuts` subfolder and set `Skydimo=Shortcuts\Skydimo-screen.lnk`. Use a shortcut for commands with arguments. Paths can be relative to this folder or use Windows environment variables such as `%LOCALAPPDATA%`. Save non-ASCII INI files as UTF-16 LE with a BOM.
+
+### Install and verify
+
+Run these commands in PowerShell from this folder, signed in as the intended user.
+
+```powershell
+.\Set-Desktop-Session.ps1
+$name = "Workstation Setup - Desktop Session - $([Security.Principal.WindowsIdentity]::GetCurrent().User.Value)"
+Start-ScheduledTask -TaskName $name
+```
+
+The [installer](Set-Desktop-Session.ps1) validates the settings before registering a standard-privilege task for your own sign-in. Pass `-AutoHotkey 'D:\Tools\AutoHotkey64.exe'` for a custom installation. Run the installer again from the same folder to update the task. The launcher reads the INI files on each run.
+
+Check `%LOCALAPPDATA%\WorkstationSetup\last-start.log` for elapsed milliseconds and `Get-ScheduledTaskInfo -TaskName $name` for the result. A launch entry records when Windows accepted the command. Apps may take longer to become usable. Exit codes are 0 for successful dispatch and layout, 1 for a launch, readiness or layout failure, and 2 for a configuration error.
+
+After testing, disable any previous layout task and move duplicate shortcuts out of `shell:startup`. Keep the shortcuts referenced by your INI at their configured paths. The installer leaves existing tasks and Startup entries under your control.
+
+### Roll back
+
+Run `.\Set-Desktop-Session.ps1 -Remove` from the same folder before moving or deleting it. Re-enable the previous task and return any saved shortcuts to `shell:startup`. Running apps stay open.
+
+## Start only the layout manually through Task Scheduler
 
 In **Task Scheduler → Create Task**, choose your own account, **Run only when user is logged on**, and standard privileges. Add an **At log on** trigger for your account with no delay. Add a **Start a program** action.
 
