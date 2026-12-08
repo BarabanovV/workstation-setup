@@ -52,7 +52,7 @@ Back up the current controls HTML and shortcut definitions privately. Save [cont
 | Shortcut IDs | Executable | Arguments |
 | --- | --- | --- |
 | `panel-status`, `mic` | Python’s `pythonw.exe` | [panel_mic.py](panel_mic.py) followed by the shortcut ID |
-| `chatgpt-window`, `chrome-window`, `spotify-window`, `telegram-window` | AutoHotkey v2 | [Toggle-AppWindow.ahk](Toggle-AppWindow.ahk) followed by the shortcut ID |
+| `chatgpt-window`, `chrome-window`, `spotify-window`, `telegram-window`, `netflix-window`, `display-toggle` | AutoHotkey v2 | [Toggle-AppWindow.ahk](Toggle-AppWindow.ahk) followed by the shortcut ID |
 | `skydimo-off`, `skydimo-screen`, `skydimo-up`, `skydimo-right` | AutoHotkey v2 | [PanelButton.ahk](PanelButton.ahk), then `off`, `screen`, `music` or `sync` respectively, then [Switch-Skydimo.cjs](Switch-Skydimo.cjs) |
 
 #### SkyDima
@@ -71,7 +71,9 @@ The SoloCast touch sensor changed the microphone LED without changing the Window
 
 #### Applications and notifications
 
-Check the Store app IDs and Chrome Default profile in the AutoHotkey script against local installations. All four buttons prefer a window on the current desktop, then look on other desktops. If no suitable window exists, the button launches the app. A second press minimizes the active window.
+Check the Store app IDs and Chrome Default profile in the AutoHotkey script against local installations. All five app buttons prefer a window on the current desktop, then look on other desktops. If no suitable window exists, the button launches the app. A second press minimizes the active window.
+
+**Netflix and second display.** The dock starts with the microphone, second display and SkyDimo controls, followed by the app buttons. Use the same AutoHotkey command for both new shortcut IDs as for the other apps. The Netflix button opens Edge in app mode with its own data directory at `%LOCALAPPDATA%\PhoneBox\NetflixEdge`. Sign in to Netflix once. The Windows shortcut can target AutoHotkey v2 with the same quoted script path and `netflix-window` argument. The display button switches between the saved PC screen only and Extend layouts on this two-monitor desktop. To watch in 4K, select the AOC alone before starting playback, or refresh the player after switching. Press the display button again to restore the extended desktop. The Netflix button leaves the display layout unchanged.
 
 **8 December 2026 update.** For independent monitor switching on Windows 11 build 26300, replace [Toggle-AppWindow.ahk](Toggle-AppWindow.ahk) at the path used by the buttons and restart the updated [Ubuntu-Desktops.ahk](https://github.com/BarabanovV/ubuntu-desktops-ahk#switch-apps-from-phonebox). Keep its filename unchanged. The buttons follow the target window’s monitor regardless of pointer position. Without the helper, Windows handles window activation and the other monitor may change.
 

@@ -2,7 +2,34 @@
 #SingleInstance Off
 #NoTrayIcon
 
+if A_Args.Length = 1 && A_Args[1] = "display-toggle" {
+    guard := DllCall("CreateMutex", "Ptr", 0, "Int", true, "Str", "Local\PhoneBoxDisplayToggle", "Ptr")
+    if !guard || A_LastError = 183
+        ExitApp
+    mode := MonitorGetCount() > 1 ? 1 : 4
+    rc := DllCall("User32\SetDisplayConfig", "UInt", 0, "Ptr", 0, "UInt", 0, "Ptr", 0, "UInt", 0x80 | mode)
+    Sleep 1800
+    if rc || (MonitorGetCount() > 1) != (mode = 4) {
+        FileAppend(FormatTime(, "yyyy-MM-dd HH:mm:ss") " Display switch failed: " rc "`n", A_ScriptDir "\window-toggle.log", "UTF-8")
+        ExitApp 1
+    }
+    ExitApp 0
+}
+
+NetflixDir() {
+    return EnvGet("LOCALAPPDATA") "\PhoneBox\NetflixEdge"
+}
+
+NetflixProcess() {
+    for proc in ComObjGet("winmgmts:").ExecQuery("SELECT ProcessId,CommandLine FROM Win32_Process WHERE Name='msedge.exe'") {
+        if InStr(proc.CommandLine, '--user-data-dir="' NetflixDir() '"') && !InStr(proc.CommandLine, "--type=")
+            return proc.ProcessId
+    }
+    return 0
+}
+
 apps := Map(
+    "netflix-window", ["msedge.exe", "Netflix"],
     "chatgpt-window", ["ChatGPT.exe", "OpenAI.Codex_2p2nqsd0c76g0!App"],
     "chrome-window", ["chrome.exe", ""],
     "spotify-window", ["Spotify.exe", "SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify"],
@@ -29,7 +56,13 @@ try {
 AppWindow(exe) {
     DetectHiddenWindows true
     other := 0
-    for hwnd in WinGetList("ahk_exe " exe) {
+    if exe = "msedge.exe" {
+        if !(pid := NetflixProcess())
+            return 0
+        selector := "ahk_pid " pid " ahk_class Chrome_WidgetWin_1"
+    } else
+        selector := "ahk_exe " exe
+    for hwnd in WinGetList(selector) {
         try {
             if !DllCall("IsWindowVisible", "Ptr", hwnd) || (WinGetExStyle(hwnd) & 0x80)
                 continue
@@ -77,7 +110,9 @@ FocusWorkspace(hwnd) {
 ToggleWindow(exe, appId) {
     hwnd := AppWindow(exe)
     if !hwnd {
-        if appId
+        if appId = "Netflix"
+            Run('"' EnvGet("ProgramFiles(x86)") '\Microsoft\Edge\Application\msedge.exe" --user-data-dir="' NetflixDir() '" --no-first-run --no-default-browser-check --app=https://www.netflix.com/')
+        else if appId
             Run('explorer.exe "shell:AppsFolder\' appId '"')
         else
             Run('"' A_ProgramFiles '\Google\Chrome\Application\chrome.exe" --profile-directory=Default')
