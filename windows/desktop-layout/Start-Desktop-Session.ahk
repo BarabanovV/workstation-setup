@@ -19,6 +19,21 @@ try {
     layout := Flag("Layout")
     atlas := Flag("WallpaperAtlas")
     agent := Setting("PhoneBox", "Agent")
+    recoverUsb := Flag("RecoverMiA3Usb", "PhoneBox")
+    stopAgent := Flag("StopAgentAtSignOut", "PhoneBox")
+    if (recoverUsb || stopAgent) && !agent
+        throw Error("Set PhoneBox / Agent before enabling session helpers")
+    if recoverUsb && !FileExist("Check-PhoneBox-Usb.ps1")
+        throw Error("Missing Check-PhoneBox-Usb.ps1")
+    if stopAgent {
+        if !FileExist("PhoneBox-Session.ahk")
+            throw Error("Missing PhoneBox-Session.ahk")
+        agentPath := agent
+        if RegExMatch(agent, "i)\.lnk$")
+            FileGetShortcut(agent, &agentPath)
+        if !FileExist(agentPath) || !RegExMatch(agentPath, "i)\\PhoneBoxAgent\.exe$")
+            throw Error("Agent must point directly to PhoneBoxAgent.exe or its shortcut")
+    }
     mouse := Setting("PhoneBox", "Mouse")
     mic := Setting("PhoneBox", "Microphone")
     python := Setting("PhoneBox", "Python")
@@ -51,6 +66,14 @@ if A_Args.Length && A_Args[1] = "--check" {
 
 if agent && !ProcessExist("PhoneBoxAgent.exe")
     Launch("PhoneBox", agent)
+if stopAgent {
+    handler := '"' A_AhkPath '" "' A_ScriptDir '\PhoneBox-Session.ahk" "' agent '" "' agentPath '"'
+    if mic
+        handler .= ' "' python '" "' mic '"'
+    Launch("PhoneBox session handler", handler)
+}
+if recoverUsb
+    Launch("PhoneBox USB check", 'powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File "' A_ScriptDir '\Check-PhoneBox-Usb.ps1"', "Hide")
 
 ; Explorer must exist before registering tray icons.
 while !DllCall("FindWindowW", "str", "Shell_TrayWnd", "ptr", 0, "ptr") && A_TickCount - started < 15000
@@ -88,8 +111,8 @@ if mic && !Running("PhoneBoxDefaultInputStatus") && !micChecked
     StartMicrophone()
 ExitApp failed ? 1 : 0
 
-Flag(key) {
-    value := IniRead(config, "Session", key)
+Flag(key, section := "Session") {
+    value := section = "Session" ? IniRead(config, section, key) : IniRead(config, section, key, "0")
     if !RegExMatch(value, "^[01]$")
         throw Error("Use 0 or 1 for " key)
     return Integer(value)
@@ -108,10 +131,10 @@ Setting(section, key) {
     return path
 }
 
-Launch(label, command) {
+Launch(label, command, options := "") {
     global failed
     try {
-        Run(command, A_ScriptDir)
+        Run(command, A_ScriptDir, options)
         Record(label " launched")
     } catch Error as err {
         failed := true

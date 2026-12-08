@@ -36,6 +36,15 @@ Use [Start-Desktop-Session.ahk](Start-Desktop-Session.ahk) to start the layout a
 4. To start the desktop version of Wallpaper Atlas early, set `WallpaperAtlas=1`. This uses its enabled per-user Windows Run entry. Atlas handles the later regular launch with its single-instance check.
 5. Under `[Shortcuts]`, add one `Label=path` per program. For example, copy your Skydimo screen shortcut to a `Shortcuts` subfolder and set `Skydimo=Shortcuts\Skydimo-screen.lnk`. Use a shortcut for commands with arguments. Paths can be relative to this folder or use Windows environment variables such as `%LOCALAPPDATA%`. Save non-ASCII INI files as UTF-16 LE with a BOM.
 
+### Optional PhoneBox fixes
+
+Set `Agent` first. Both options in `[PhoneBox]` default to `0`, including for existing INI files.
+
+- Set `RecoverMiA3Usb=1` for a Xiaomi Mi A3 with USB ID `2717:FF08` and `adb.exe` on PATH. At sign-in, the helper checks whether Windows sees the phone while ADB repeatedly reports an empty device list. If so, it restarts the shared ADB server once. A listed device, including an offline or unauthorized one, prevents the restart.
+- Set `StopAgentAtSignOut=1` to prevent repeated ADB launches during shutdown. Use the full path to `PhoneBoxAgent.exe` or a shortcut targeting it directly. A background AutoHotkey process forcibly stops the matching agent when Windows requests sign-out, shutdown or restart. If you cancel, it relaunches the agent and checks the optional microphone helper. The USB panel may take a minute to reconnect.
+
+Check `phonebox-usb.log` and `phonebox-session.log` in `%LOCALAPPDATA%\WorkstationSetup`. Set either option back to `0` for the next sign-in. The shutdown handler has been tested with a simulated cancellation. A full shutdown and startup cycle still needs verification.
+
 ### Install and verify
 
 Run these commands in PowerShell from this folder, signed in as the intended user.
