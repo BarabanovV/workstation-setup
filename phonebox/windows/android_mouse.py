@@ -187,6 +187,9 @@ def desktop_ready(width, height):
     user.GetClassNameW(window, name, len(name))
     if name.value in ("Progman", "WorkerW", "Shell_TrayWnd"):
         return True
+    # Respect Explorer's fullscreen opt-out for borderless desktop windows.
+    if user.GetPropW(window, "NonRudeHWND"):
+        return True
     # Maximized windows can have invisible resize borders over the auto-hide edge.
     if not user.IsZoomed(window) or frame_bounds(
             window, DWMWA_EXTENDED_FRAME_BOUNDS, ctypes.byref(rect), ctypes.sizeof(rect)) != 0:

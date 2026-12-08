@@ -34,6 +34,8 @@ In the Windows agent’s page editor, record the current titles and rename the t
 
 ### Android Mouse over USB
 
+**8 December 2026 update.** Android Mouse now respects the Windows `NonRudeHWND` property on borderless desktop windows. With the updated [Ubuntu Desktops script](https://github.com/BarabanovV/ubuntu-desktops-ahk), the green ruler and USB handoff are available when ChatGPT fills the primary screen. Outside the marked strip, the bottom edge still reveals the auto-hidden taskbar.
+
 Between the last pinned app and the system tray, USB preparation starts in the bottom 90 pixels. The preview appears only in the bottom 24 pixels. A scale with quarter marks and a green pointer previews the destination. Only the last pixel row activates the handoff after a 25 ms dwell. The Android icon turns from gray to green on capture. The scale stays visible and its arrow follows horizontal movement. The helper estimates the position immediately and corrects it using Android pointer coordinates after movement settles. Move through the top of the phone to return at the corresponding horizontal position, or press Esc to return at the entry position. The pointer also returns after two seconds without initial input or 30 seconds total.
 
 1. Use an authorized USB connection to one awake phone. Confirm that the Windows agent has a working ADB path and USB device selected. The helper reads these locally from `%APPDATA%\PhoneBox\config.json`. It uses Android UHID and the Mi A3 pointer surface format. Use Python 3.11+ with Tk. Back up any previous helper files and startup shortcut before replacing them. Exit the previous helper while the pointer is on Windows.
@@ -41,7 +43,7 @@ Between the last pinned app and the system tray, USB preparation starts in the b
 3. Check `entry_span()` before starting. The measured range is x = 2468–3327 on a 3840 × 2160 primary monitor at 150% scaling. The offsets are calibrated to the reference taskbar. Adjust them for other pinned apps and tray widths. The scale passes clicks through. When the primary taskbar is hidden, a separate two-pixel overlay receives hover inside the entry strip. Move to the bottom edge outside this strip to reveal the taskbar. An already open taskbar still allows entry.
 4. Run `python -B android_mouse.py` in that folder. After testing, stop the foreground copy and create a shortcut in `shell:startup` targeting your Python installation’s `pythonw.exe` with arguments `-B "<absolute path to android_mouse.py>"`. Start it once. Check `status.txt` beside the helper for the latest state.
 
-The helper prepares a control-only scrcpy connection at startup and releases it after five idle minutes. Reconnection can take longer. Video, audio and clipboard synchronization are disabled. The virtual mouse exists only during handoff and capture. A full-screen foreground window or held mouse button inhibits entry.
+The helper prepares a control-only scrcpy connection at startup and releases it after five idle minutes. Reconnection can take longer. Video, audio and clipboard synchronization are disabled. The virtual mouse exists only during handoff and capture. A held mouse button blocks entry. Full-screen windows block entry unless marked with `NonRudeHWND`.
 
 ### Home controls
 

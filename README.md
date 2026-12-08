@@ -11,6 +11,7 @@ The [MIT license](LICENSE) covers this project’s original scripts, layouts and
 | Setup | Status |
 | --- | --- |
 | [Setup for Linux](phonebox/linux/README.md) | Linux 1.4 adds [SkyDimo on GNOME Wayland](phonebox/linux/skydimo/README.md) with screen sync and two music modes. Three pages, 25 actions and Russian labels. |
+| [Restore windows at sign-in](windows/desktop-layout/README.md) | Configure virtual desktops and window positions for Windows apps. Includes a Telegram and Spotify example. |
 | [Setup for Windows](phonebox/windows/README.md) | Windows 1.3.0 speeds up SkyDima switching, adds microphone status in the tray and finds Chrome across virtual desktops. |
 | [Microphone button for Ubuntu](phonebox/linux/examples/microphone/README.md) | A single-page example that also reflects changes made on the PC. |
 | [Android mouse from Ubuntu](ubuntu/android-mouse/README.md) | Experimental: bottom-right entry to Android, top-edge/Escape return. Bounded live input and release checks passed; the owner accepted the core handoff. Fine-motion tuning and fresh-login acceptance remain separate checks. |
