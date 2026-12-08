@@ -71,7 +71,11 @@ The SoloCast touch sensor changed the microphone LED without changing the Window
 
 #### Applications and notifications
 
-Check the Store app IDs and Chrome Default profile in the AutoHotkey script against local installations. A second press minimizes the active app. For Chrome, the script first looks on the current desktop and then checks other desktops. If it finds an existing window elsewhere, it switches desktops with Ctrl+Win+Left or Right and activates that window. If none exists, it launches Chrome.
+Check the Store app IDs and Chrome Default profile in the AutoHotkey script against local installations. All four buttons prefer a window on the current desktop, then look on other desktops. If no suitable window exists, the button launches the app. A second press minimizes the active window.
+
+**8 December 2026 update.** For independent monitor switching on Windows 11 build 26300, replace [Toggle-AppWindow.ahk](Toggle-AppWindow.ahk) at the path used by the buttons and restart the updated [Ubuntu-Desktops.ahk](https://github.com/BarabanovV/ubuntu-desktops-ahk#switch-apps-from-phonebox). Keep its filename unchanged. The buttons follow the target window’s monitor regardless of pointer position. Without the helper, Windows handles window activation and the other monitor may change.
+
+To check the setup, leave a window visible on the secondary monitor. On the primary monitor, switch from ChatGPT on desktop 1 to Chrome on desktop 2 and back using the buttons. The secondary window should stay visible throughout.
 
 In the Windows agent’s Display settings, turn off the session completion toast (`display.finishToast`) to suppress completion banners for all sessions. The reference configuration keeps `codexBar.codexLiveQuota` enabled for quota display.
 
