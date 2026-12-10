@@ -2,13 +2,13 @@
 
 ## About
 
-**Experimental 0.1, controller revision 18.** Move the PC mouse to the bottom-right edge of the primary monitor, in the gap after Ubuntu Dock. The pointer is handed to Android over authorized USB. This is independent of PhoneBox and works at the Android mouse-input level.
+**Experimental 0.1, controller revision 20.** Move the PC mouse to the bottom-right edge of the primary monitor, in the gap after Ubuntu Dock. The pointer is handed to Android over authorized USB. This is independent of PhoneBox and works at the Android mouse-input level.
 
-A 36 × 36 logical pixel Android icon appears in gray during handoff and turns green when Android has control. It disappears on return. It sits at the bottom right of the primary monitor, sixteen logical pixels above the entry strip and sixteen pixels from the right edge. The native modal keeps input routing; its central visual panel is transparent, so the hint does not cover the middle of the desktop.
+A ruler appears in the bottom 24 logical pixels to the right of Ubuntu Dock. Its line sits 13 logical pixels above the bottom and has five ticks. A green arrow previews the landing position and tracks outgoing motion immediately. After 100 ms without horizontal motion, the service corrects the arrow using the measured Android position. Upward motion triggers a separate top-edge check. The Android icon above the right endpoint changes from gray to green when Android takes control. Both disappear on return.
 
 Entry geometry is refreshed when GNOME startup finishes and when Ubuntu Dock becomes active, including when the dock loads after this extension. Destroyed dock actors are detached before later cleanup or rebinding.
 
-The entry region is twelve logical pixels high and ends at the right screen corner, leaving six pixels clear beside the dock. After a 55 ms dwell, the service prepares USB while the desktop still controls the mouse. Leaving the strip cancels entry. The horizontal position within the strip maps to the same fraction of the Android display, 32 pixels below its top. Monitor and dock geometry account for scaling. Dragging, the GNOME overview, the locked session or a missing target monitor prevent entry.
+The entry region is twelve logical pixels high and starts six pixels after the dock. The right margin is 341 logical pixels (about 512 physical pixels at 150% scale), capped at half the available gap on narrower screens. After a 55 ms dwell, the service prepares USB while the desktop still controls the mouse. Leaving the strip cancels entry. The horizontal position within the strip maps to the same fraction of the Android display, 32 pixels below its top. Monitor and dock geometry account for scaling. Dragging, the GNOME overview, the locked session or a missing target monitor prevent entry.
 
 **Return by moving to the top of the Android screen, or press Escape.** The desktop pointer returns just above the entry strip at the horizontal fraction where it left Android. Escape restores the entry position instead. Re-entry is suppressed for 300 ms. Escape is registered independently with Mutter, outside the modal event handler. If no input is forwarded for two seconds after startup, the session is released. Heartbeats cannot extend the hard capture deadline: explicit tests last three seconds, normal experimental sessions default to thirty seconds, with a configurable maximum of sixty. These limits are retained while the feature is experimental. Only mouse input is forwarded; keyboard typing is held during the handoff until return.
 
@@ -48,13 +48,13 @@ tar -xzf /tmp/scrcpy-linux-x86_64-v5.0.1.tar.gz -C "$HOME/.local/share"
 
 If you use another architecture, obtain its compatible 5.0.1 build from upstream and verify it separately. The control protocol is pinned to 5.0.1. Use the same ADB server as your existing phone integration; do not kill that server to install this component. [Official release](https://github.com/Genymobile/scrcpy/releases/tag/v5.0.1)
 
-Install the files as your regular user. For an upgrade, return to Ubuntu with Escape and back up this component's existing files first. Install both the service code and extension together. The restart below loads the new service methods. Use the activation step below to load revision 18 in the current desktop session.
+Install the files as your regular user. For an upgrade, return to Ubuntu with Escape and back up this component's existing files first. Install both the service code and extension together. The restart below loads the new service methods. Use the activation step below to load revision 20 in the current desktop session.
 
 ```sh
 install -d "$HOME/.local/share/workstation-setup/android-mouse/bin" "$HOME/.config/systemd/user" "$HOME/.config/workstation-setup" "$HOME/.local/share/gnome-shell/extensions/android-mouse@workstation-setup"
 install -m 0755 bin/android_mouse.py "$HOME/.local/share/workstation-setup/android-mouse/bin/"
 install -m 0644 extension/*.js extension/metadata.json "$HOME/.local/share/gnome-shell/extensions/android-mouse@workstation-setup/"
-install -m 0644 activate.js "$HOME/.local/share/gnome-shell/apply-android-mouse-v18.js"
+install -m 0644 activate.js "$HOME/.local/share/gnome-shell/apply-android-mouse-v20.js"
 install -m 0644 systemd/ws-android-mouse.service "$HOME/.config/systemd/user/"
 if [ ! -e "$HOME/.config/workstation-setup/android-mouse.json" ]; then
     install -m 0600 local.example.json "$HOME/.config/workstation-setup/android-mouse.json"
@@ -71,7 +71,7 @@ systemctl --user restart ws-android-mouse.service
 For the first activation without logging out, open **Alt+F2 → lg → Enter** and run this in Looking Glass, then press Escape to close the console:
 
 ```js
-await (await import('file://' + (await import('gi://GLib')).default.get_user_data_dir() + '/gnome-shell/apply-android-mouse-v18.js')).apply()
+await (await import('file://' + (await import('gi://GLib')).default.get_user_data_dir() + '/gnome-shell/apply-android-mouse-v20.js')).apply()
 ```
 
 The apply helper enables only this extension and preserves the other enabled extensions. With the example configuration, automatic entry stays off until you enable it explicitly. Normal GNOME extension loading is used on subsequent logins. Replacing JavaScript files does not hot-reload an already imported module; use a new module revision or a later login when updating a loaded experimental build.
@@ -120,7 +120,7 @@ gnome-extensions enable android-mouse@workstation-setup
 gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell/Extensions/AndroidMouse --method org.gnome.Shell.Extensions.AndroidMouse.SetEnabled true
 ```
 
-Move to the bottom-right entry strip. Confirm the full cycle with the physical mouse and check that dock interaction, ordinary applications and PhoneBox remain usable. SetEnabled changes only the current session. Use the same command with `false` to disable entry immediately.
+Approach the marked strip from above. Check that the arrow follows horizontal motion before capture and that the far right corner stays available to Ubuntu. Move into the bottom twelve rows inside the marked span. Confirm the full cycle with the physical mouse and check that dock interaction, ordinary applications and PhoneBox remain usable. SetEnabled changes only the current session. Use the same command with `false` to disable entry immediately.
 
 ### Start automatically after login
 
@@ -131,7 +131,7 @@ systemctl --user enable --now ws-android-mouse.service
 gnome-extensions enable android-mouse@workstation-setup
 ```
 
-Both the private flag and enabled service are needed. Changing the JSON takes effect when the controller is recreated or at the next login. After the next normal login, `systemctl --user is-enabled ws-android-mouse.service` should print `enabled`, and `is-active` should print `active`. The GNOME GetStatus command above should report `version: 18`, `armed: true` and a populated `region` after Ubuntu Dock appears. Repeat the physical entry and return checks; these status fields alone do not prove the full cycle. `capture_seconds` defaults to 30 and is limited to 3–60.
+Both the private flag and enabled service are needed. Changing the JSON takes effect when the controller is recreated or at the next login. After the next normal login, `systemctl --user is-enabled ws-android-mouse.service` should print `enabled`, and `is-active` should print `active`. The GNOME GetStatus command above should report `version: 20`, `armed: true` and a populated `region` after Ubuntu Dock appears. Repeat the physical entry and return checks; these status fields alone do not prove the full cycle. `capture_seconds` defaults to 30 and is limited to 3–60.
 
 For emergency release from a separate terminal:
 
@@ -140,6 +140,10 @@ gdbus call --session --dest org.gnome.Shell --object-path /org/gnome/Shell/Exten
 gnome-extensions disable android-mouse@workstation-setup
 systemctl --user stop ws-android-mouse.service
 ```
+
+**Revision 20, 10 December 2026.** Motion is sent without the previous 8 ms batching timer. Fractional remainders are retained. The phone filters the diagnostic output to pointer layers. A simulated stream of 120 events spaced 7.99 ms apart produced 120 reports instead of 60 with the same total displacement. A direct service test on the Mi A3 verified horizontal movement and top-edge release without grabbing desktop input. Perceived smoothness and a new login remain unverified.
+
+**Revision 19, 10 December 2026.** On Ubuntu 26.04.1 with GNOME Shell 50.1, synthetic motion showed and dismissed the preview without capture. A separate three-second bounded test with the Mi A3 confirmed horizontal marker updates and release through the phone top. Physical mouse entry and a new login remain unverified.
 
 **Revision 18, 4 December 2026.** A bounded GNOME test reported the same 36 × 36 icon bounds during connection and active control. Escape released the mouse on both sides and cleared the icon. No fresh login was tested.
 
@@ -159,6 +163,8 @@ systemctl --user disable --now ws-android-mouse.service
 rm -f "$HOME/.config/systemd/user/ws-android-mouse.service"
 systemctl --user daemon-reload
 rm -rf "$HOME/.local/share/gnome-shell/extensions/android-mouse@workstation-setup"
+rm -f "$HOME/.local/share/gnome-shell/apply-android-mouse-v20.js"
+rm -f "$HOME/.local/share/gnome-shell/apply-android-mouse-v19.js"
 rm -f "$HOME/.local/share/gnome-shell/apply-android-mouse-v18.js"
 rm -f "$HOME/.local/share/gnome-shell/apply-android-mouse-v17.js"
 rm -f "$HOME/.local/share/gnome-shell/apply-android-mouse-v15.js"

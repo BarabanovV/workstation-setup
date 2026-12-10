@@ -8,7 +8,7 @@ function fixture() {
     let pointer = [100, 1439, 0], next = 1, hidden = 0, grabs = 0;
     const calls = [], timers = new Map(), signals = new Map();
     const context = {
-        console: {log() {}}, TextDecoder,
+        console: {log() {}}, TextDecoder, getPointerWatcher: () => ({addWatch: () => ({remove() {}})}),
         GLib: {PRIORITY_DEFAULT: 0, SOURCE_REMOVE: false, SOURCE_CONTINUE: true,
             get_monotonic_time: () => 10000000,
             timeout_add: (_priority, _delay, fn) => { const id = next++; timers.set(id, fn); return id; },
@@ -26,6 +26,7 @@ function fixture() {
             connect(name, fn) { assert.equal(name, 'repaint'); this.paint = fn; }
             set_position(...position) { this.position = position; }
             set_size(...size) { this.size = size; }
+            destroy() { this.destroyed = true; }
             queue_repaint() { this.queued = true; }
         }},
         Main: {extensionManager: {}, sessionMode: {isLocked: false}, overview: {visible: false}, uiGroup: {add_child() {}},
@@ -47,7 +48,7 @@ function fixture() {
     }};
     context.global.stage.get_context = () => ({get_backend: () => ({get_default_seat: () => ({warp_pointer: (x, y) => pointer = [x, y, 0]})})});
     delete context.global.backend.get_default_seat;
-    vm.runInContext(source('geometry-v6.js') + '\n' + source('control-v18.js') + '\nthis.Controller = AndroidMouse;', context);
+    vm.runInContext(source('geometry-v7.js') + '\n' + source('control-v20.js') + '\nthis.Controller = AndroidMouse;', context);
     const c = Object.create(context.Controller.prototype);
     Object.assign(c, {_signals: [], _motion: [0, 0], _config: {}, _sessions: 0, _cooldown: 0, _armed: true, _events: {}, _rtts: [], _gaps: [], _inflight: 0, _peakInflight: 0,
         _monitor: {x: 0, y: 0, width: 2560, height: 1440}, _rect: {x: 0, y: 1438, width: 800, height: 2},
@@ -87,12 +88,12 @@ function fixture() {
         dockManager = {getDockByMonitor: () => ({_box: dockActor})};
         assert.equal(typeof handlers.get('startup-complete'), 'function');
         handlers.get('startup-complete')();
-        assert.equal(initialized._rect.width, 794);
+        assert.equal(initialized._rect.width, 453);
         initialized._rect = null;
         handlers.get('extension-state-changed')(null, {uuid: 'unrelated', state: 1});
         assert.equal(initialized._rect, null);
         handlers.get('extension-state-changed')(null, {uuid: 'ubuntu-dock@ubuntu.com', state: 1});
-        assert.equal(initialized._rect.width, 794);
+        assert.equal(initialized._rect.width, 453);
         assert.equal(typeof dockHandlers.get('destroy'), 'function');
         dockHandlers.get('destroy')(); disposed = true;
         assert.equal(initialized._dockActor, null); assert.equal(initialized._rect, null);
@@ -104,21 +105,49 @@ function fixture() {
     {
         const f = fixture();
         const rect = f.context.edgeRect({x: 100, y: 30, width: 2560, height: 1440}, {x: 900, width: 1000});
-        assert.deepEqual(JSON.parse(JSON.stringify(rect)), {x: 1906, y: 1458, width: 754, height: 12});
-        assert(f.context.contains(rect, 2659, 1469));
+        assert.deepEqual(JSON.parse(JSON.stringify(rect)), {x: 1906, y: 1458, width: 413, height: 12});
+        assert(f.context.contains(rect, 2318, 1469));
         assert(!f.context.contains(rect, 900, 1469));
+        assert(!f.context.contains(rect, 2319, 1469));
+        assert(!f.context.contains(rect, 2659, 1469));
         assert.equal(f.context.edgeRect(null, {x: 900, width: 1000}), null);
         assert.equal(f.context.edgeRect({x: 0, y: 0, width: 2560, height: 1440}, {x: 0, width: 2560}), null);
+    }
+    {
+        const f = fixture();
+        f.c._rect = {x: 1838, y: 1428, width: 381, height: 12};
+        f.c._preview(1838, 1415);
+        assert(!f.c._ruler);
+        f.c._preview(1838, 1416);
+        assert.equal(f.c._fraction, 0);
+        const ruler = f.c._ruler;
+        assert.deepEqual(ruler.position, [1828, 1406]);
+        assert.deepEqual(ruler.size, [401, 32]);
+        f.c._preview(2028, 1420);
+        assert.equal(f.c._fraction, .5);
+        f.c._preview(2218, 1420);
+        assert.equal(f.c._fraction, 1);
+        assert.equal(f.c._ruler, ruler);
+        assert.equal(f.grabs(), 0);
+        f.c._preview(2219, 1420);
+        assert(ruler.destroyed);
+        f.setPointer([2000, 1420, 1]);
+        f.c._preview(2000, 1420);
+        assert(!f.c._ruler);
     }
     {
         const f = fixture(); await f.c._begin();
         assert.equal(f.hidden(), 0); assert.equal(f.grabs(), 1);
         assert.deepEqual(f.c._hint.size, [36, 36]);
-        assert.deepEqual(f.c._hint.position, [2508, 1386]);
+        assert.deepEqual(f.c._hint.position, [764, 1340]);
         assert.equal(f.c._hint.queued, true);
         assert.equal(f.c._hint.text, undefined);
         const center = f.pointer();
-        f.c._event({type: () => 2, get_coords: () => [center[0] + 30, center[1] - 20]}); f.c._flush();
+        f.c._phoneWidth = 1560;
+        const before = f.c._fraction;
+        f.c._event({type: () => 2, get_coords: () => [center[0] + 30, center[1] - 20]});
+        assert.equal(f.calls.at(-1)[0], 'Input');
+        assert.equal(f.c._fraction, before + 30 / 1559);
         f.c._event({type: () => 3, get_button: () => 1});
         assert(f.calls.some(([name, value]) => name === 'Input' && value[0] === 30 && value[1] === -20));
         assert(f.calls.some(([name, value]) => name === 'Input' && value[4] === 1));
@@ -126,6 +155,7 @@ function fixture() {
         f.c._event({type: () => 1, get_key_symbol: () => 27});
         assert.equal(f.hidden(), 0); assert.equal(f.grabs(), 0); assert.equal(f.signals.size, 0); assert.equal(f.timers.size, 0);
         assert.equal(f.c._hint, null);
+        assert.equal(f.c._ruler, null);
         assert.deepEqual(f.pointer().slice(0, 2), [100, 1416]);
         assert(f.calls.some(([name]) => name === 'End'));
     }

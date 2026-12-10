@@ -120,6 +120,52 @@ class TransportChecks(unittest.TestCase):
         for dump in ['', sprite + sprite, sprite.replace('1.0000 0.0000', '0.0000 1.0000')]:
             with self.assertRaises(ValueError): pointer_surface(dump)
 
+    def test_ruler_syncs_once_after_motion_and_clamps_endpoints(self):
+        for x, fraction in [(-12, 0), (769.5, .5), (1550, 1)]:
+            s = self.service()
+            s.width = 1560
+            s.vertical_direction = s.buttons = 0
+            s.last_horizontal = 10
+            s.transport.pointer.return_value = (x, 30)
+            stopped = Mock()
+            stopped.wait.side_effect = [False] * 3 + [True]
+            stopped.is_set.return_value = False
+            with patch('android_mouse.time.monotonic', side_effect=[10.02, 10.11, 10.2]):
+                s.watch_pointer(1, stopped)
+            s.transport.pointer.assert_called_once()
+            s.bus.emit_signal.assert_called_once()
+            self.assertEqual(s.bus.emit_signal.call_args.args[-1].unpack(), (fraction, 1560))
+
+    def test_top_check_does_not_wait_for_horizontal_settling(self):
+        s = self.service()
+        s.width = 1560
+        s.vertical_direction = -1
+        s.buttons = 0
+        s.top_armed = False
+        s.last_horizontal = s.last_vertical = time.monotonic()
+        s.transport.pointer.return_value = (20, -10)
+        stopped = Mock()
+        stopped.wait.side_effect = [False, True]
+        stopped.is_set.return_value = False
+        with patch('android_mouse.GLib.idle_add') as schedule:
+            s.watch_pointer(1, stopped)
+        schedule.assert_called_once_with(s.return_from_top, 1, 'android-top-edge')
+
+    def test_old_horizontal_sample_cannot_move_the_arrow_back(self):
+        s = self.service()
+        s.width = 1560
+        s.vertical_direction = s.buttons = 0
+        s.last_horizontal = 1
+        def read():
+            s.last_horizontal = time.monotonic()
+            return (100, 30)
+        s.transport.pointer.side_effect = read
+        stopped = Mock()
+        stopped.wait.side_effect = [False, True]
+        stopped.is_set.return_value = False
+        s.watch_pointer(1, stopped)
+        s.bus.emit_signal.assert_not_called()
+
     def test_stale_top_return_cannot_stop_a_new_session(self):
         s = self.service()
         s.return_from_top(0, 'old')

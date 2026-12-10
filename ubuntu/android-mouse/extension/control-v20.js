@@ -4,17 +4,45 @@ import GLib from 'gi://GLib';
 import Meta from 'gi://Meta';
 import Shell from 'gi://Shell';
 import St from 'gi://St';
+import {getPointerWatcher} from 'resource:///org/gnome/shell/ui/pointerWatcher.js';
 import * as Main from 'resource:///org/gnome/shell/ui/main.js';
 import * as ModalDialog from 'resource:///org/gnome/shell/ui/modalDialog.js';
 import {ExtensionState} from 'resource:///org/gnome/shell/misc/extensionUtils.js';
 import {DockManager} from 'file:///usr/share/gnome-shell/extensions/ubuntu-dock@ubuntu.com/docking.js';
-import {edgeRect, contains} from './geometry-v6.js';
+import {edgeRect, contains} from './geometry-v7.js';
 
 const NAME = 'io.github.BarabanovV.AndroidMouse';
 const PATH = '/io/github/BarabanovV/AndroidMouse';
 const XML = '<node><interface name="org.gnome.Shell.Extensions.AndroidMouse"><method name="GetStatus"><arg type="s" direction="out"/></method><method name="Leave"/><method name="SetEnabled"><arg type="b" direction="in"/></method><method name="ProbeEscape"><arg type="b" direction="out"/></method><method name="Test"><arg type="b" direction="out"/></method><method name="Reload"><arg type="u" direction="in"/><arg type="b" direction="out"/></method></interface></node>';
 const heldButtons = Clutter.ModifierType.BUTTON1_MASK | Clutter.ModifierType.BUTTON2_MASK |
     Clutter.ModifierType.BUTTON3_MASK | Clutter.ModifierType.BUTTON4_MASK | Clutter.ModifierType.BUTTON5_MASK;
+
+function drawRuler(cr, width, fraction) {
+    const end = width - 11;
+    for (const [weight, r, g, b] of [[5, 18, 43, 48], [2, 130, 201, 179]]) {
+        cr.setSourceRGB(r / 255, g / 255, b / 255);
+        cr.setLineWidth(weight);
+        cr.moveTo(10, 21);
+        cr.lineTo(end, 21);
+        cr.stroke();
+    }
+    cr.setSourceRGB(219 / 255, 1, 240 / 255);
+    for (let i = 0; i <= 4; i++) {
+        const tick = 10 + Math.round((end - 10) * i / 4);
+        cr.moveTo(tick, 15);
+        cr.lineTo(tick, 27);
+    }
+    cr.stroke();
+    const x = 10 + Math.round((end - 10) * fraction);
+    cr.moveTo(x - 9, 3);
+    cr.lineTo(x + 9, 3);
+    cr.lineTo(x, 23);
+    cr.closePath();
+    cr.setSourceRGB(61 / 255, 220 / 255, 132 / 255);
+    cr.fillPreserve();
+    cr.setSourceRGB(16 / 255, 37 / 255, 27 / 255);
+    cr.stroke();
+}
 
 function drawAndroid(cr, active) {
     cr.arc(18, 18, 17.5, 0, 2 * Math.PI);
@@ -86,13 +114,22 @@ export class AndroidMouse {
         });
         this._connect(Main.sessionMode, 'updated', () => { if (Main.sessionMode.isLocked) this._leave(); });
         this._connect(Main.overview, 'showing', () => this._leave());
+        this._watch = getPointerWatcher().addWatch(16, (x, y) => this._preview(x, y));
+        this._positionSignal = Gio.DBus.session.signal_subscribe(NAME, NAME, 'Position', PATH, null,
+            Gio.DBusSignalFlags.NONE, (_bus, _sender, _path, _iface, _signal, params) => {
+                if (!this._active && !this._pending) return;
+                const [fraction, width] = params.deepUnpack();
+                this._phoneWidth = width;
+                this._mark(fraction);
+            });
         this._subscription = Gio.DBus.session.signal_subscribe(NAME, NAME, 'Stopped', PATH, null,
             Gio.DBusSignalFlags.NONE, (_bus, _sender, _path, _iface, _signal, params) => this._stopped(params));
         this._api = Gio.DBusExportedObject.wrapJSObject(XML, {
-            GetStatus: () => JSON.stringify({version: 18, armed: this._armed, active: Boolean(this._active), pending: Boolean(this._pending),
+            GetStatus: () => JSON.stringify({version: 20, armed: this._armed, active: Boolean(this._active), pending: Boolean(this._pending),
                 region: this._rect, monitor: this._monitor ? {index: this._monitor.index, x: this._monitor.x, y: this._monitor.y, width: this._monitor.width, height: this._monitor.height} : null,
                 dock: this._dockRect, pointer: global.get_pointer().slice(0, 2),
                 sessions: this._sessions, escapes: this._escapes, events: this._events, lastMotion: this._lastMotion,
+                ruler: this._ruler ? {fraction: this._fraction, position: this._ruler.get_transformed_position(), size: this._ruler.get_transformed_size()} : null,
                 hint: this._hint ? {icon: 'android', state: this._active ? 'active' : 'connecting', position: this._hint.get_transformed_position(), size: this._hint.get_transformed_size()} : null,
                 layer: this._layer ? {visible: this._layer.visible, mapped: this._layer.mapped, width: this._layer.width, height: this._layer.height} : null,
                 timing: {rtt: summary(this._rtts), motion_gaps: summary(this._gaps), peak_inflight: this._peakInflight},
@@ -170,6 +207,7 @@ export class AndroidMouse {
                 this._dockSignal = this._dockDestroySignal = 0;
                 this._dockRect = this._rect = null;
                 this._edge.visible = false;
+                if (!this._layer) this._hideRuler();
             });
         }
         this._dockRect = null;
@@ -183,6 +221,7 @@ export class AndroidMouse {
             this._edge.set_position(this._rect.x, this._rect.y);
             this._edge.set_size(this._rect.width, this._rect.height);
         }
+        if (!this._layer && this._ruler) this._preview(...global.get_pointer());
         this._edge.visible = this._armed && Boolean(this._rect) && !this._active;
     }
 
@@ -193,6 +232,47 @@ export class AndroidMouse {
         }
         this._dockActor = null;
         this._dockSignal = this._dockDestroySignal = 0;
+    }
+
+    _hideRuler() {
+        this._ruler?.destroy();
+        this._ruler = null;
+    }
+
+    _mark(fraction) {
+        if (fraction === this._fraction) return;
+        this._fraction = fraction;
+        this._ruler?.queue_repaint();
+    }
+
+    _showRuler(rect, fraction) {
+        if (!this._ruler) {
+            const area = this._ruler = new St.DrawingArea({reactive: false, name: 'android-mouse-ruler'});
+            area.connect('repaint', actor => {
+                const cr = actor.get_context();
+                try {
+                    const [width, height] = actor.get_surface_size();
+                    cr.scale(width / actor.width, height / 32);
+                    drawRuler(cr, actor.width, this._fraction);
+                } finally { cr.$dispose(); }
+            });
+            (this._layer ?? Main.uiGroup).add_child(area);
+        }
+        this._ruler.set_position(rect.x - 10, rect.y + rect.height - 34);
+        this._ruler.set_size(rect.width + 20, 32);
+        this._mark(fraction);
+    }
+
+    _preview(x, y) {
+        if (this._pending || this._active) return;
+        const rect = this._rect;
+        if (!rect || x < rect.x || x >= rect.x + rect.width || y < rect.y + rect.height - 24 ||
+            y >= rect.y + rect.height || !this._armed || Main.sessionMode.isLocked || Main.overview.visible ||
+            GLib.get_monotonic_time() < this._cooldown || (global.get_pointer()[2] & heldButtons)) {
+            if (this._ruler) this._hideRuler();
+            return;
+        }
+        this._showRuler(rect, (x - rect.x) / (rect.width - 1));
     }
 
     _cancelDwell() {
@@ -245,10 +325,12 @@ export class AndroidMouse {
         try {
             const duration = test ? 3 : Math.trunc(Math.min(60, Math.max(3, Number(this._config.capture_seconds) || 30)));
             const [x, y] = global.get_pointer();
+            this._phoneWidth = 0;
             this._returnEdge = test ? null : this._rect;
             const fraction = test ? .5 : Math.max(0, Math.min(1, (x - this._rect.x) / (this._rect.width - 1)));
             this._return = test ? [x, y] : [x, this._monitor.y + this._monitor.height - 24];
             this._anchor = [Math.round(this._monitor.x + this._monitor.width / 2), Math.round(this._monitor.y + this._monitor.height / 2)];
+            this._hideRuler();
             this._layer = new ModalDialog.ModalDialog({shellReactive: true, shouldFadeIn: false, shouldFadeOut: false, destroyOnClose: false});
             const icon = new St.DrawingArea({reactive: false, accessible_name: 'Android Mouse'});
             icon.connect('repaint', area => {
@@ -267,7 +349,8 @@ export class AndroidMouse {
                 throw new Error('GNOME did not grant the mouse and Escape key grab');
             this._layer.dialogLayout.opacity = 0;
             icon.set_size(36, 36);
-            icon.set_position(this._monitor.x + this._monitor.width - 52, this._rect.y - 52);
+            icon.set_position(this._rect.x + this._rect.width - 36, this._rect.y + this._rect.height - 100);
+            this._showRuler(this._rect, fraction);
             this._buttons = 0;
             this._motion = [0, 0];
             this._eventSignal = this._layer.connect('event', (_actor, event) => {
@@ -317,10 +400,10 @@ export class AndroidMouse {
     }
 
     _flush() {
-        if (this._motionTimer) GLib.source_remove(this._motionTimer);
-        this._motionTimer = 0;
         const dx = Math.round(this._motion[0]), dy = Math.round(this._motion[1]);
         if (dx || dy) this._send(dx, dy);
+        if (dx && this._phoneWidth > 1)
+            this._mark(Math.max(0, Math.min(1, this._fraction + dx / (this._phoneWidth - 1))));
         this._motion[0] -= dx;
         this._motion[1] -= dy;
     }
@@ -344,7 +427,7 @@ export class AndroidMouse {
                 this._motion[0] = Math.max(-30000, Math.min(30000, this._motion[0] + dx));
                 this._motion[1] = Math.max(-30000, Math.min(30000, this._motion[1] + dy));
                 this._seat().warp_pointer(...this._anchor);
-                if (!this._motionTimer) this._motionTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, 8, () => { this._motionTimer = 0; this._flush(); return GLib.SOURCE_REMOVE; });
+                this._flush();
             }
         } else if (type === Clutter.EventType.BUTTON_PRESS || type === Clutter.EventType.BUTTON_RELEASE) {
             this._flush();
@@ -377,7 +460,7 @@ export class AndroidMouse {
         this._cooldown = GLib.get_monotonic_time() + 300000;
         if (this._eventSignal) this._layer?.disconnect(this._eventSignal);
         this._eventSignal = 0;
-        for (const key of ['_heartbeat', '_motionTimer', '_deadline']) {
+        for (const key of ['_heartbeat', '_deadline']) {
             if (this[key]) GLib.source_remove(this[key]);
             this[key] = 0;
         }
@@ -392,6 +475,7 @@ export class AndroidMouse {
         this._cursorHidden = false;
         if (this._grab) this._layer.close();
         this._grab = null;
+        this._hideRuler();
         this._layer?.destroy();
         this._layer = null;
         this._hint = null;
@@ -410,6 +494,8 @@ export class AndroidMouse {
         this._leave();
         this._unwatchDock();
         for (const [object, id] of this._signals) object.disconnect(id);
+        this._watch?.remove();
+        if (this._positionSignal) Gio.DBus.session.signal_unsubscribe(this._positionSignal);
         if (this._subscription) Gio.DBus.session.signal_unsubscribe(this._subscription);
         this._api?.unexport();
         if (this._edge) Main.layoutManager.removeChrome(this._edge);

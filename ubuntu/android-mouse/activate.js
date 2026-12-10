@@ -1,1 +1,1 @@
-export {apply} from './extensions/android-mouse@workstation-setup/apply-v18.js';
+export {apply} from './extensions/android-mouse@workstation-setup/apply-v20.js';

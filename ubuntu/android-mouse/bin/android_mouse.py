@@ -31,6 +31,7 @@ XML = f'''<node><interface name="{NAME}">
 <arg type="i" direction="in"/><arg type="i" direction="in"/><arg type="u" direction="in"/></method>
 <method name="End"/><method name="Heartbeat"><arg type="b" direction="out"/></method>
 <method name="GetStatus"><arg type="s" direction="out"/></method>
+<signal name="Position"><arg type="d"/><arg type="u"/></signal>
 <signal name="Stopped"><arg type="s"/><arg type="d"/></signal>
 </interface></node>'''
 
@@ -144,7 +145,7 @@ class Transport:
         self.channel.sendall(input_packet(*args))
 
     def pointer(self):
-        return pointer_surface(self.run('shell', 'dumpsys', 'SurfaceFlinger', timeout=1).decode())
+        return pointer_surface(self.run('shell', r"dumpsys SurfaceFlinger | grep -A 7 '^\* Layer .* (Sprite#'", timeout=1).decode())
 
     def end(self, *, leave_edge=False):
         if self.created and self.channel:
@@ -243,6 +244,8 @@ class Service:
                     self.session_reports = 0
                     self.top_armed = False
                     self.last_vertical = self.started
+                    self.last_horizontal = self.started
+                    self.position(fraction)
                     self.vertical_direction = 0
                     self.pointer_stop = threading.Event()
                     threading.Thread(target=self.watch_pointer, args=(self.generation, self.pointer_stop), daemon=True).start()
@@ -255,6 +258,8 @@ class Service:
                 if self.active:
                     report = parameters.unpack()
                     self.transport.send(*report)
+                    if report[0]:
+                        self.last_horizontal = time.monotonic()
                     if report[1]:
                         self.last_vertical = time.monotonic()
                         self.vertical_direction = report[1]
@@ -284,16 +289,28 @@ class Service:
             self.transport.close()
             invocation.return_dbus_error(NAME + '.Error', self.error)
 
+    def position(self, fraction):
+        self.bus.emit_signal(None, PATH, NAME, 'Position', GLib.Variant('(du)', (fraction, self.width)))
+
     def watch_pointer(self, generation, stopped):
+        synced = None
         while not stopped.wait(.025):
             if not self.active or self.generation != generation:
                 return
-            if time.monotonic() - self.last_vertical > .5:
+            now = time.monotonic()
+            horizontal = self.last_horizontal
+            check_top = self.vertical_direction < 0 and now - self.last_vertical <= .5
+            sync = horizontal != synced and now - horizontal >= .1
+            if self.buttons or not (check_top or sync):
                 continue
             try:
                 point = self.transport.pointer()
                 if stopped.is_set() or self.generation != generation:
                     return
+                if sync and self.last_horizontal == horizontal:
+                    synced = horizontal
+                    fraction = max(0., min(1., (point[0] + SPRITE_HOTSPOT) / (self.width - 1)))
+                    self.position(fraction)
                 self.phone_pointer = point
                 if point[1] + SPRITE_HOTSPOT > 16:
                     self.top_armed = True
