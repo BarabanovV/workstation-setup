@@ -1,0 +1,201 @@
+#!/usr/bin/python3
+import fcntl
+import json
+import os
+import subprocess as sp
+import sys
+import time
+import urllib.request
+from pathlib import Path
+
+base = Path.home() / ".config/studio-audio"
+devices = json.loads((base / "devices.json").read_text())
+hp = devices["headphones"]
+gpu = devices["card"]
+monitor = devices["monitor"]
+prefix = gpu.replace("alsa_card.", "alsa_output.") + "."
+
+
+def run(*a):
+    return sp.check_output(list(map(str, a)), text=True, timeout=4)
+
+
+def snapshot():
+    data = json.loads(run("pw-dump"))
+    nodes = {}
+    default = ""
+    route = None
+    for o in data:
+        info = o.get("info", {})
+        p = info.get("props", {})
+        if o["type"].endswith(":Node"):
+            nodes[p.get("node.name")] = (o["id"], p)
+        if o.get("props", {}).get("metadata.name") == "default":
+            for m in o.get("metadata", []):
+                if m["key"] == "default.audio.sink":
+                    default = m["value"]["name"]
+        if o["type"].endswith(":Device") and p.get("device.name") == gpu:
+            params = info["params"]
+            for r in params["EnumRoute"]:
+                if r.get("available") != "yes" or monitor not in r.get("info", []):
+                    continue
+                for prof in params["EnumProfile"]:
+                    if prof["index"] in r["profiles"] and prof["name"].startswith(
+                        "output:hdmi-stereo"
+                    ):
+                        route = (o["id"], prof["index"])
+    aoc = next(
+        (
+            k
+            for k, (_, p) in nodes.items()
+            if p.get("alsa.name") == monitor
+            and p.get("media.class") == "Audio/Sink"
+            and route
+        ),
+        None,
+    )
+    state = (
+        "unavailable"
+        if not default
+        else "headphones"
+        if default == hp
+        else "speakers"
+        if default == aoc
+        else "other"
+    )
+    return nodes, default, route, aoc, state
+
+
+def select(which):
+    nodes, _, route, aoc, state = snapshot()
+    if which == "toggle":
+        which = "speakers" if state == "headphones" else "headphones"
+    if which == "speakers" and not aoc and route:
+        run("wpctl", "set-profile", *route)
+        for _ in range(15):
+            time.sleep(0.1)
+            nodes, _, _, aoc, _ = snapshot()
+            if aoc:
+                break
+    target = hp if which == "headphones" else aoc
+    if not target or target not in nodes:
+        return False
+    run("wpctl", "set-default", nodes[target][0])
+    return True
+
+
+def flat(disable):
+    nodes, *_ = snapshot()
+    run(
+        "pw-metadata",
+        "-n",
+        "filters",
+        nodes["studio.hd599"][0],
+        "filter.smart.disabled",
+        str(disable).lower(),
+        "Spa:String:JSON",
+    )
+    if disable:
+        (base / "Flat").touch()
+    else:
+        (base / "Flat").unlink(missing_ok=True)
+
+
+def watch():
+    import gi
+
+    gi.require_version("Gvc", "1.0")
+    from gi.repository import GLib, Gvc
+
+    mixer = Gvc.MixerControl(name="Studio output status")
+    http = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    last = ""
+    sent = 0
+    check = 0
+    old = None
+    pending = False
+    timer = 0
+
+    def changed(*args):
+        nonlocal timer
+        if not timer:
+            timer = GLib.timeout_add(180, refresh)
+
+    def refresh():
+        nonlocal last, sent, check, old, pending, timer
+        timer = 0
+        try:
+            _, default, route, _, state = snapshot()
+            if (
+                last == "speakers"
+                and not route
+                and (default == hp or default.startswith(prefix) or not default)
+            ):
+                pending = True
+                if default != hp and select("headphones"):
+                    state = "headphones"
+            if pending and state == "other" and not default.startswith(prefix):
+                pending = False
+            if pending and route and select("speakers"):
+                pending = False
+                state = "speakers"
+            if (base / "phonebox-enabled").exists() and (
+                state != last or time.monotonic() - sent > 40
+            ):
+                req = urllib.request.Request(
+                    "http://127.0.0.1:8765/api/push/linux-output?ttl=90",
+                    data=state.encode(),
+                    headers={"Content-Type": "text/plain"},
+                )
+                with http.open(req, timeout=0.6):
+                    sent = time.monotonic()
+            last = state
+            check = time.monotonic()
+        except (OSError, ValueError, sp.SubprocessError, KeyError):
+            check = time.monotonic() - 37
+        return False
+
+    def tick():
+        nonlocal old
+        if mixer.get_state() == Gvc.MixerControlState.FAILED:
+            mixer.close()
+            mixer.open()
+        try:
+            eld = tuple(
+                f.read_text() for f in sorted(Path("/proc/asound").glob("card*/eld*"))
+            )
+        except OSError:
+            eld = None
+        if eld != old or time.monotonic() - check > 41:
+            changed()
+        old = eld
+        return True
+
+    for sig in (
+        "state-changed",
+        "default-sink-changed",
+        "stream-added",
+        "stream-removed",
+        "card-added",
+        "card-removed",
+    ):
+        mixer.connect(sig, changed)
+    mixer.open()
+    GLib.timeout_add_seconds(2, tick)
+    GLib.MainLoop().run()
+
+
+cmd = sys.argv[1] if len(sys.argv) > 1 else "status"
+if cmd == "watch":
+    watch()
+elif cmd == "status":
+    print(snapshot()[-1], "Flat" if (base / "Flat").exists() else "AutoEq")
+elif cmd in ("flat", "autoeq"):
+    flat(cmd == "flat")
+elif cmd in ("toggle", "headphones", "speakers"):
+    with open(Path(os.environ["XDG_RUNTIME_DIR"]) / "studio-switch.lock", "w") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if not select(cmd):
+            sys.exit("Requested audio device unavailable")
+else:
+    sys.exit("status | toggle | headphones | speakers | flat | autoeq")

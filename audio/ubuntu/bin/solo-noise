@@ -1,0 +1,12 @@
+#!/bin/bash
+set -eu
+cd "$HOME/.config/studio-audio"
+case "${1:-status}" in
+ on|strong) echo strong > Quiet ;;
+ gentle) echo gentle > Quiet ;;
+ off) if test -f Quiet; then unlink Quiet; fi ;;
+ status) if ! test -e Quiet; then echo off; elif grep -qx strong Quiet; then echo strong; else echo gentle; fi; exit ;;
+ *) exit 2 ;;
+esac
+python3 build.py
+systemctl --user restart studio-filters

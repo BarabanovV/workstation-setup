@@ -1,0 +1,11 @@
+[Unit]
+Description=HD 599, AOC SADA and SoloCast smart filters
+After=pipewire.service wireplumber.service
+Wants=pipewire.service wireplumber.service
+[Service]
+ExecStart=/usr/bin/pipewire -c %h/.config/studio-audio/studio.conf
+ExecStartPost=%h/.config/studio-audio/restore-flat
+Restart=always
+RestartSec=3
+[Install]
+WantedBy=default.target

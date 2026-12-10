@@ -1,0 +1,43 @@
+{
+  "schema_version": 1,
+  "id": "hyperx-solocast",
+  "preamp_db": 3,
+  "filters": [
+    {
+      "type": "highpass",
+      "frequency_hz": 76,
+      "gain_db": 0,
+      "q": 0.7071067811865476
+    },
+    {
+      "type": "peaking",
+      "frequency_hz": 148,
+      "gain_db": 1.9,
+      "q": 0.95
+    },
+    {
+      "type": "peaking",
+      "frequency_hz": 365,
+      "gain_db": -2.9,
+      "q": 0.95
+    },
+    {
+      "type": "peaking",
+      "frequency_hz": 750,
+      "gain_db": -0.8,
+      "q": 1.2
+    },
+    {
+      "type": "peaking",
+      "frequency_hz": 3100,
+      "gain_db": 2.1,
+      "q": 0.85
+    },
+    {
+      "type": "peaking",
+      "frequency_hz": 323,
+      "gain_db": -15,
+      "q": 24
+    }
+  ]
+}

@@ -1,0 +1,67 @@
+{
+  "schema_version": 1,
+  "id": "sennheiser-hd599-se",
+  "preamp_db": -6.2,
+  "filters": [
+    {
+      "type": "lowshelf",
+      "frequency_hz": 105,
+      "gain_db": 6.1,
+      "q": 0.7
+    },
+    {
+      "type": "peaking",
+      "frequency_hz": 152,
+      "gain_db": -4.3,
+      "q": 0.59
+    },
+    {
+      "type": "peaking",
+      "frequency_hz": 1751,
+      "gain_db": 4.4,
+      "q": 1.45
+    },
+    {
+      "type": "peaking",
+      "frequency_hz": 4485,
+      "gain_db": -1.9,
+      "q": 2.72
+    },
+    {
+      "type": "peaking",
+      "frequency_hz": 40,
+      "gain_db": 1,
+      "q": 3.06
+    },
+    {
+      "type": "highshelf",
+      "frequency_hz": 10000,
+      "gain_db": -0.7,
+      "q": 0.7
+    },
+    {
+      "type": "peaking",
+      "frequency_hz": 9629,
+      "gain_db": 6,
+      "q": 1.71
+    },
+    {
+      "type": "peaking",
+      "frequency_hz": 5771,
+      "gain_db": -2.8,
+      "q": 5.56
+    },
+    {
+      "type": "peaking",
+      "frequency_hz": 3175,
+      "gain_db": -2,
+      "q": 4.7
+    },
+    {
+      "type": "peaking",
+      "frequency_hz": 3690,
+      "gain_db": 0.7,
+      "q": 4.38
+    }
+  ]
+}

@@ -1,0 +1,11 @@
+[Unit]
+Description=PhoneBox output indicator and AOC reconnect
+After=wireplumber.service studio-filters.service phonebox.service
+[Service]
+Environment=GI_TYPELIB_PATH=/usr/lib/gnome-shell
+Environment=LD_LIBRARY_PATH=/usr/lib/gnome-shell
+ExecStart=%h/.local/bin/studio-audio watch
+Restart=always
+RestartSec=3
+[Install]
+WantedBy=default.target

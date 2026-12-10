@@ -1,0 +1,16 @@
+devices.json
+studio.conf
+Quiet
+Flat
+original-key.json
+phonebox-enabled
+*.so
+*.so.*
+*.wav
+*.flac
+*.pcm
+*.raw
+*.log
+*.tar.gz
+*.bak
+*.local.*

@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "id": "sada-v196",
+  "preamp_db": 0,
+  "filters": [
+    {
+      "type": "peaking",
+      "frequency_hz": 335,
+      "gain_db": -4.5,
+      "q": 1.65
+    },
+    {
+      "type": "peaking",
+      "frequency_hz": 810,
+      "gain_db": -2.5,
+      "q": 2.4
+    },
+    {
+      "type": "peaking",
+      "frequency_hz": 8400,
+      "gain_db": -1.5,
+      "q": 1.05
+    }
+  ]
+}
