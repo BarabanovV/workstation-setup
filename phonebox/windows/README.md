@@ -47,6 +47,8 @@ The helper prepares a control-only scrcpy connection at startup and releases it 
 
 ### Home controls
 
+The optional [Windows audio button](../../audio/windows/README.md#optional-phonebox-button) goes beside the microphone. It switches the physical playback device and follows changes made with Ctrl+Alt+F10 or Windows Sound settings. The original widget and microphone monitor also work without the audio setup.
+
 Back up the current controls HTML and shortcut definitions privately. Save [controls.html](controls.html) in the existing Custom HTML widget (`win-controls`, transparent, 10 × 2 cells). Keep the executable paths and arguments in the Windows agent. Use absolute, quoted script paths in place of the filenames below.
 
 | Shortcut IDs | Executable | Arguments |

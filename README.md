@@ -10,7 +10,7 @@ The [MIT license](LICENSE) covers this project’s original scripts, layouts and
 
 | Setup | Status |
 | --- | --- |
-| [Audio profiles](audio/README.md) | Shared EQ settings for HD 599 SE, SADA V-196 and SoloCast. [Ubuntu](audio/ubuntu/README.md) includes live voice processing and output switching. [Windows](audio/windows/README.md) is reserved for a future implementation. |
+| [Audio profiles](audio/README.md) | HD 599 SE, SADA V-196 and SoloCast on [Ubuntu](audio/ubuntu/README.md) and [Windows](audio/windows/README.md). Both support device-specific EQ, output switching and an optional PhoneBox button. |
 | [Setup for Linux](phonebox/linux/README.md) | Linux 1.4 adds [SkyDimo on GNOME Wayland](phonebox/linux/skydimo/README.md) with screen sync and two music modes. Three pages, 25 actions and Russian labels. |
 | [Windows desktop session](windows/desktop-layout/README.md) | Restore window positions and start optional PhoneBox, Wallpaper Atlas and Skydimo helpers from one sign-in task. Includes a Telegram and Spotify layout. |
 | [Setup for Windows](phonebox/windows/README.md) | Windows 1.3.0 speeds up SkyDima switching, adds microphone status in the tray and finds Chrome across virtual desktops. |

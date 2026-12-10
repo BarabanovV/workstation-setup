@@ -22,6 +22,9 @@ def signal_monitor():
 if __name__ == "__main__" and sys.argv[1:] == ["mic"] and signal_monitor():
     sys.exit(0)
 
+import json
+import os
+from pathlib import Path
 import uuid
 from http.client import HTTPException
 from urllib.request import build_opener, ProxyHandler
@@ -137,6 +140,33 @@ def microphone(enumerator, pressed, signal):
             invoke(device, 2)
 
 
+def output_routes():
+    # The audio extension is optional. Do not query playback on a mic-only panel.
+    try:
+        path = Path(os.environ["LOCALAPPDATA"]) / "WorkstationAudio" / "devices.json"
+        devices = json.loads(path.read_text(encoding="utf-8"))
+        return {"{0.0.0.00000000}.{" + str(uuid.UUID(devices[role])) + "}": role
+                for role in ("headphones", "speakers")}
+    except (OSError, KeyError, TypeError, ValueError, AttributeError):
+        return {}
+
+
+def playback(enumerator, routes):
+    device, name = pointer(), pointer()
+    try:
+        # Default multimedia rendering endpoint, including changes outside PhoneBox.
+        invoke(enumerator, 4, (ctypes.c_int, ctypes.c_int, pointer), 0, 1, ctypes.byref(device))
+        invoke(device, 5, (pointer,), ctypes.byref(name))
+        return routes.get(ctypes.wstring_at(name).lower(), "other")
+    except OSError:
+        return "unavailable"
+    finally:
+        if name:
+            ctypes.windll.ole32.CoTaskMemFree(name)
+        if device:
+            invoke(device, 2)
+
+
 def publish(status):
     request("push/windows-mic?ttl=90", status.encode("ascii"))
 
@@ -168,6 +198,8 @@ def watch(presses):
 def monitor(presses, tray, enumerator):
     signal = Signal()
     last, sent_at, failures = None, 0, 0
+    routes = output_routes()
+    output, check_at, refresh_at = None, 0, 0
     pressed = False
     while failures < 5:
         try:
@@ -183,6 +215,16 @@ def monitor(presses, tray, enumerator):
                 failures = 0
         except (OSError, ValueError, KeyError, HTTPException):
             failures += 1
+        now = time.monotonic()
+        if routes and now >= check_at:
+            check_at = now + .3
+            current = playback(enumerator, routes)
+            if current != output or now >= refresh_at:
+                try:
+                    request("push/windows-output?ttl=45", current.encode("ascii"))
+                    output, refresh_at = current, now + 15
+                except (OSError, HTTPException, ValueError):
+                    check_at = now + 2
         if tray:
             tray.pump()
         # Wake immediately on a press. Only this process changes and publishes state.

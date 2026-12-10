@@ -2,7 +2,7 @@
 
 ## About
 
-The [profiles](profiles/) directory holds the EQ settings shared by operating systems. Each platform owns its installer, device mapping, live processing and verification. [Ubuntu](ubuntu/README.md) is available now. [Windows](windows/README.md) has a handoff for a future implementation.
+The [profiles](profiles/) directory holds the EQ settings shared by operating systems. [Ubuntu](ubuntu/README.md) uses PipeWire and WirePlumber with optional RNNoise. [Windows](windows/README.md) generates device-specific Equalizer APO filters. Both platforms support Ctrl+Alt+F10 and an optional PhoneBox output button.
 
 | Profile | Preamp | Purpose |
 | --- | ---: | --- |
@@ -18,12 +18,12 @@ Version 1 uses UTF-8 JSON. Match `id` to the file stem. Apply `preamp_db` once, 
 
 ## Install
 
-Follow the [Ubuntu instructions](ubuntu/README.md#install). The files in this directory are data. Updating a checkout does not change a running audio graph.
+Follow the [Ubuntu instructions](ubuntu/README.md#install) or [Windows instructions](windows/README.md#install). The files in this directory are data. Updating a checkout does not change a running audio graph.
 
 ## Check
 
-From the repository root, run `python3 -m json.tool audio/profiles/hyperx-solocast.json` to inspect a profile. Use the [Ubuntu checks](ubuntu/README.md#check) for filter coefficients, physical routes and listening tests.
+From the repository root, run `python3 -m json.tool audio/profiles/hyperx-solocast.json` to inspect a profile. Use the [Ubuntu checks](ubuntu/README.md#check) or [Windows checks](windows/README.md#check) for the corresponding setup.
 
 ## Uninstall
 
-Use the [Ubuntu removal steps](ubuntu/README.md#uninstall) before deleting the checkout. The shared profiles have no background process.
+Use the [Ubuntu](ubuntu/README.md#uninstall) or [Windows](windows/README.md#uninstall) removal steps before deleting the checkout. The shared profiles have no background process.
