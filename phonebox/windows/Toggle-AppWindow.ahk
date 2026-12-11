@@ -16,25 +16,8 @@ if A_Args.Length = 1 && A_Args[1] = "display-toggle" {
     ExitApp 0
 }
 
-NetflixDir() {
-    return EnvGet("LOCALAPPDATA") "\PhoneBox\NetflixEdge"
-}
-
-NetflixProcess() {
-    for proc in ComObjGet("winmgmts:").ExecQuery("SELECT ProcessId,CommandLine FROM Win32_Process WHERE Name='msedge.exe'") {
-        if InStr(proc.CommandLine, '--user-data-dir="' NetflixDir() '"') && !InStr(proc.CommandLine, "--type=")
-            return proc.ProcessId
-    }
-    return 0
-}
-
-if A_Args.Length = 1 && A_Args[1] = "scene-watch" {
-    WatchNetflix()
-    ExitApp
-}
-
 apps := Map(
-    "netflix-window", ["msedge.exe", "Netflix"],
+    "netflix-window", ["msedge.exe", "4DF9E0F8.Netflix_mcm4njqhnhss8!Netflix.App"],
     "chatgpt-window", ["ChatGPT.exe", "OpenAI.Codex_2p2nqsd0c76g0!App"],
     "chrome-window", ["chrome.exe", ""],
     "spotify-window", ["Spotify.exe", "SpotifyAB.SpotifyMusic_zpdnekdrzrea0!Spotify"],
@@ -57,70 +40,37 @@ try {
 } finally {
     DllCall("CloseHandle", "Ptr", gate)
 }
-if app[2] = "Netflix"
-    Run('"' A_AhkPath '" "' A_ScriptFullPath '" scene-watch',, "Hide")
-
-SceneDir() {
-    return IniRead(A_ScriptDir "\SceneLight.ini", "SceneLight", "Directory", A_ScriptDir "\SceneLight")
-}
-
-ClearFocus(marker) {
-    if FileExist(marker)
-        try FileDelete(marker)
-}
-
-WatchNetflix() {
-    dir := SceneDir()
-    if !FileExist(dir "\skydimo.cjs")
-        return
-    lock := DllCall("CreateMutex", "Ptr", 0, "Int", true, "Str", "Local\PhoneBoxSceneLight", "Ptr")
-    if !lock || A_LastError = 183
-        return
-    node := EnvGet("SKYDIMO_NODE")
-    if !node
-        node := EnvGet("USERPROFILE") "\.cache\codex-runtimes\codex-primary-runtime\dependencies\node\bin\node.exe"
-    if !FileExist(node)
-        return
-    pid := DllCall("GetCurrentProcessId", "UInt")
+WindowAppId(hwnd) {
+    static iid := Guid("{886D8EEB-8CF2-4446-8D02-CDBA1DBDCF99}")
+    static key := AppIdKey() ; PKEY_AppUserModel_ID
+    if DllCall("shell32\SHGetPropertyStoreForWindow", "Ptr", hwnd, "Ptr", iid, "Ptr*", &store := 0, "Int") < 0
+        return ""
+    value := Buffer(24, 0)
     try {
-        Run('"' node '" "' dir '\skydimo.cjs" auto ' pid, dir, "Hide", &child)
-        marker := dir "\focus-" pid ".tmp"
-        OnExit((*) => ClearFocus(marker))
-        misses := 0
-        hwnd := 0
-        while ProcessExist(child) {
-            if !hwnd || !WinExist("ahk_id " hwnd) {
-                hwnd := AppWindow("msedge.exe")
-                if !hwnd {
-                    ClearFocus(marker)
-                    if ++misses >= 3
-                        break
-                    Sleep 500
-                    continue
-                }
-                misses := 0
-            }
-            active := WinActive("ahk_id " hwnd) && WinGetMinMax(hwnd) != -1
-            if active && !FileExist(marker)
-                FileAppend("1", marker)
-            else if !active
-                ClearFocus(marker)
-            Sleep 300
-        }
-    } catch Error as e {
-        FileAppend(e.Message "`n", A_ScriptDir "\window-toggle.log", "UTF-8")
+        ComCall(5, store, "Ptr", key, "Ptr", value)
+        return NumGet(value, 0, "UShort") = 31 ? StrGet(NumGet(value, 8, "Ptr")) : ""
+    } finally {
+        DllCall("ole32\PropVariantClear", "Ptr", value)
+        ObjRelease(store)
     }
 }
 
-AppWindow(exe) {
+AppIdKey() {
+    key := Guid("{9F4C2855-9F79-4B39-A8D0-E1D42DE1D5F3}", 20)
+    NumPut("UInt", 5, key, 16)
+    return key
+}
+
+Guid(text, size := 16) {
+    bytes := Buffer(size, 0)
+    DllCall("ole32\CLSIDFromString", "WStr", text, "Ptr", bytes)
+    return bytes
+}
+
+AppWindow(exe, appId) {
     DetectHiddenWindows true
     other := 0
-    if exe = "msedge.exe" {
-        if !(pid := NetflixProcess())
-            return 0
-        selector := "ahk_pid " pid " ahk_class Chrome_WidgetWin_1"
-    } else
-        selector := "ahk_exe " exe
+    selector := "ahk_exe " exe
     for hwnd in WinGetList(selector) {
         try {
             if !DllCall("IsWindowVisible", "Ptr", hwnd) || (WinGetExStyle(hwnd) & 0x80)
@@ -128,6 +78,8 @@ AppWindow(exe) {
             if DllCall("GetAncestor", "Ptr", hwnd, "UInt", 3, "Ptr") != hwnd || !WinGetTitle(hwnd)
                 continue
             if exe = "chrome.exe" && WinGetClass(hwnd) != "Chrome_WidgetWin_1"
+                continue
+            if exe = "msedge.exe" && WindowAppId(hwnd) != appId
                 continue
             cloaked := 0
             DllCall("dwmapi\DwmGetWindowAttribute", "Ptr", hwnd, "UInt", 14, "UInt*", &cloaked, "UInt", 4)
@@ -167,19 +119,14 @@ FocusWorkspace(hwnd) {
 
 
 ToggleWindow(exe, appId) {
-    hwnd := AppWindow(exe)
+    hwnd := AppWindow(exe, appId)
     if !hwnd {
-        if appId = "Netflix" {
-            ext := SceneDir() "\edge"
-            flag := FileExist(ext "\manifest.json") ? ' --load-extension="' ext '"' : ""
-            Run('"' EnvGet("ProgramFiles(x86)") '\Microsoft\Edge\Application\msedge.exe" --user-data-dir="' NetflixDir() '" --no-first-run --no-default-browser-check' flag ' --app=https://www.netflix.com/')
-        }
-        else if appId
+        if appId
             Run('explorer.exe "shell:AppsFolder\' appId '"')
         else
             Run('"' A_ProgramFiles '\Google\Chrome\Application\chrome.exe" --profile-directory=Default')
         deadline := A_TickCount + 10000
-        while !(hwnd := AppWindow(exe)) && A_TickCount < deadline
+        while !(hwnd := AppWindow(exe, appId)) && A_TickCount < deadline
             Sleep 75
         if !hwnd
             throw Error("The application did not show a window.")
