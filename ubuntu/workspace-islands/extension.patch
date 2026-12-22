@@ -1,0 +1,44 @@
+--- a/extension.js
++++ b/extension.js
+@@ -9,4 +9,9 @@
+  * See visibility.js for why hiding is done by minimizing.
+  */
++
++import {installNativeWorkspaceKeys} from './workspace-navigation.js';
++import {WorkspacePreviews} from './workspace-previews-v7.js';
++import {installWorkspacePanel} from './workspace-panel-v1.js';
++import {installWindowFilter, installSlideNavigation} from './workspace-slide-navigation.js';
+
+ import Gio from 'gi://Gio';
+@@ -85,4 +90,5 @@
+
+         this._checkPreconditions();
++        installWindowFilter(this);
+         this._adoptExistingWindows();
+
+@@ -105,4 +111,5 @@
+             getFocusedState: () => this._registry?.forFocusedMonitor() ?? null,
+         });
++        installWorkspacePanel(this);
+
+         // The panel only exists on the primary monitor. This one appears on the
+@@ -121,4 +128,5 @@
+         });
+
++        installSlideNavigation(this);
+         AltTabFilter.patch();
+
+@@ -158,7 +166,13 @@
+             `${this._registry.states.length} secondary monitor(s), ` +
+             `${ONLY_ON_PRIMARY}=${this._mutterSettings.get_boolean(ONLY_ON_PRIMARY)}`);
++        this._restoreNativeWorkspaceKeys = installNativeWorkspaceKeys(this);
++        this._workspacePreviews = new WorkspacePreviews(this);
+     }
+
+     disable() {
++        this._workspacePreviews?.destroy();
++        this._workspacePreviews = null;
++        this._restoreNativeWorkspaceKeys?.();
++        this._restoreNativeWorkspaceKeys = null;
+         AltTabFilter.unpatch();
+         ScrollFilter.unpatch();

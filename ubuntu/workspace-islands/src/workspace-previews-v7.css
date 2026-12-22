@@ -1,0 +1,14 @@
+.local-ws-preview-strip { margin: 0 0 32px 0; }
+.local-ws-preview-card {
+    padding: 4px;
+    spacing: 4px;
+    border: 2px solid transparent;
+    border-radius: 10px;
+    background-color: rgba(255, 255, 255, 0.06);
+}
+.local-ws-preview-card:active {
+    border-color: rgba(255, 255, 255, 0.95);
+    background-color: rgba(255, 255, 255, 0.16);
+}
+.local-ws-preview-image { border-radius: 5px; }
+.local-ws-preview-label { font-size: 11px; }
