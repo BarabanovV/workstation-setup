@@ -6,12 +6,14 @@ Tested on Ubuntu 26.04.1 x86-64 with GNOME Wayland, SkyDimo Linux 3.0.3-rc9.16 b
 
 The service feeds a private 320×180 Xvfb display to SkyDimo Core. Sync uses GNOME Mutter and PipeWire, flips the picture for a strip starting on the left, and applies gamma 1.5 and RGB gains of 100/72/36%. The native SkyDimo output slider controls brightness for Sync and both music modes. Initial output brightness is 55%. The two custom music effects grow upward or rightward with the default output level. Off sends black and keeps USB open. The widget reports the bridge mode, without feedback from the LEDs. Use the SkyDimo desktop entry below. The service shares its private network with the native desktop window. Online sign-in and remote artwork are unavailable. Direct launches outside this service can start a second core.
 
+Both music modes follow the GNOME default output via Gvc from GNOME Shell. Changing the output reopens only the playback monitor. With no default output the bridge waits on black. Applications pinned to another device may be inaudible to this effect.
+
 ## Install
 
-Get the tagged files as your regular user. Skip cloning if you already have the checkout.
+Use the current main branch as your regular user. The older phonebox-linux-v1.4 tag predates automatic music output switching.
 
 ```sh
-git clone --branch phonebox-linux-v1.4 https://github.com/BarabanovV/workstation-setup.git
+git clone --branch main https://github.com/BarabanovV/workstation-setup.git
 cd workstation-setup/phonebox/linux/skydimo
 ```
 
@@ -62,6 +64,8 @@ systemctl --user enable --now skydimo-display.service
 Install the [Linux PhoneBox controls and bindings](../README.md). For upgrades, remove only the obsolete ws11-skydimo-music binding and replace the old controls widget. The previous HyperHDR service must stay disabled.
 
 ## Check
+
+Switch between headphones and speakers without leaving Music ↑, then repeat in Music →. Run `pw-link -l` after each switch. Both SkyDimo inputs should link to the current playback monitor, which may be the corresponding EQ filter. Compare `systemctl --user show skydimo-display -p MainPID` before and after. On 10 December 2026 both directions passed in each mode with a silent playback stream and an unchanged bridge PID. This checks routing only. Confirm the light response with music separately.
 
 Open SkyDimo from the desktop menu. Select SK0L27 under My Devices. The window runs on XWayland while the core reads the virtual display. Right-click the launcher for quick modes. When a different effect is saved for the single output, the next PhoneBox mode restores ScreenMirror and restarts the core and any open window. The reference machine passed a Rainbow profile to Sync test and a second launch with only one core. Segmented layouts and linked devices are outside this test.
 

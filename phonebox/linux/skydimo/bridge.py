@@ -12,8 +12,12 @@ import dbus.mainloop.glib
 import gi
 import numpy as np
 
+repository = gi.Repository.get_default()
+repository.prepend_search_path('/usr/lib/gnome-shell')
+repository.prepend_library_path('/usr/lib/gnome-shell')
+gi.require_version('Gvc', '1.0')
 gi.require_version('Gst', '1.0')
-from gi.repository import GLib, GLibUnix, Gst
+from gi.repository import GLib, GLibUnix, Gst, Gvc
 
 BASE = Path.home() / '.local/opt/skydimo-3.0.3-rc9.16'
 ROOT = Path(os.environ['XDG_RUNTIME_DIR']) / 'skydimo-display'
@@ -27,8 +31,10 @@ RAINBOW = np.array([colorsys.hsv_to_rgb(i / 256, 1, 1)[::-1] for i in range(256)
 def interface(path, suffix=''):
     return dbus.Interface(bus.get_object(NAME, path), NAME + suffix)
 
-def pipeline(spec):
+def pipeline(spec, monitor=None):
     pipe = Gst.parse_launch(spec)
+    if monitor:
+        pipe.get_by_name('audio').set_property('device', monitor)
     b = pipe.get_bus()
     b.add_signal_watch()
     b.connect('message::error', lambda b, m: fail(m.parse_error()))
@@ -49,6 +55,9 @@ class Display:
     level = 0
 
     def __init__(self):
+        self.mixer = Gvc.MixerControl(name='SkyDimo output tracker')
+        self.mixer.open()
+        self.music_sink = None
         self.output = pipeline(f'appsrc name=feed is-live=true do-timestamp=true format=time caps=video/x-raw,format=BGRx,width={W},height={H},framerate=30/1,pixel-aspect-ratio=1/1 ! queue leaky=downstream max-size-buffers=2 ! videoconvertscale ! ximagesink sync=false force-aspect-ratio=false')
         self.feed = self.output.get_by_name('feed')
         self.image = np.zeros((H, W, 4), dtype='uint8')
@@ -79,8 +88,8 @@ class Display:
         self.draw()
         return Gst.FlowReturn.OK
 
-    def receive(self, spec):
-        self.source = pipeline(spec + ' ! appsink name=sample emit-signals=true sync=false max-buffers=1 drop=true')
+    def receive(self, spec, monitor=None):
+        self.source = pipeline(spec + ' ! appsink name=sample emit-signals=true sync=false max-buffers=1 drop=true', monitor)
         self.source.get_by_name('sample').connect('new-sample', self.sample)
 
     def stop(self):
@@ -92,9 +101,25 @@ class Display:
             self.session.Stop()
             self.session = None
 
+    def follow_output(self):
+        sink = self.mixer.get_default_sink() if self.mixer.get_state() == Gvc.MixerControlState.READY else None
+        name = sink.get_name() if sink else None
+        if name == self.music_sink:
+            return
+        self.stop()
+        self.music_sink = name
+        self.level = self.last = 0
+        self.started = time.monotonic()
+        if name:
+            self.receive('pulsesrc name=audio client-name=SkyDimo buffer-time=100000 latency-time=30000 ! audioconvert ! audio/x-raw,channels=1,format=F32LE', name + '.monitor')
+        else:
+            self.image.fill(0)
+            self.draw()
+
     def change(self, mode):
         self.stop()
         self.mode = mode
+        self.music_sink = None
         self.sent = self.level = self.last = 0
         self.started = time.monotonic()
         self.image.fill(0)
@@ -109,7 +134,7 @@ class Display:
             stream.connect_to_signal('PipeWireStreamAdded', ready)
             session.Start()
         else:
-            self.receive('pulsesrc device=@DEFAULT_MONITOR@ buffer-time=100000 latency-time=30000 ! audioconvert ! audio/x-raw,channels=1,format=F32LE')
+            self.draw()
 
     def poll(self):
         try:
@@ -118,6 +143,11 @@ class Display:
             mode = (ROOT / 'mode').read_text().strip()
             if mode in MODES and mode != self.mode:
                 self.change(mode)
+            if self.mode in ('horizontal', 'vertical'):
+                if self.mixer.get_state() == Gvc.MixerControlState.FAILED:
+                    self.mixer.close()
+                    self.mixer.open()
+                self.follow_output()
             now = time.monotonic()
             if not self.last and now - self.started > 8:
                 raise RuntimeError('no input frames')
@@ -170,6 +200,7 @@ if __name__ == '__main__':
     GLibUnix.signal_add(GLib.PRIORITY_DEFAULT, signal.SIGTERM, shutdown)
     loop.run()
     display.stop()
+    display.mixer.close()
     display.output.set_state(Gst.State.NULL)
     for child in (core, xvfb):
         if child.poll() is None:
