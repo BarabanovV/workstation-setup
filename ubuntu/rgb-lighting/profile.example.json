@@ -1,0 +1,6 @@
+{
+  "profile": "warm",
+  "detectors": ["Example controller"],
+  "devices": {"Example LED strip": 1},
+  "kraken": false
+}

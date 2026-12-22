@@ -1,0 +1,7 @@
+{
+  "uuid": "desktop-layout@workstation-setup",
+  "name": "Secondary Desktop Layout",
+  "description": "Place the panel and selected applications on a secondary display.",
+  "shell-version": ["50"],
+  "version": 1
+}

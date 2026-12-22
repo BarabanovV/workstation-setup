@@ -5,3 +5,11 @@ __pycache__/
 *.pyc
 node_modules/
 /phonebox/windows/SceneLight/focus-*.tmp
+/ubuntu/desktop-layout/desktop-layout.json
+/ubuntu/desktop-layout/layout.json
+/ubuntu/rgb-lighting/rgb-lighting.json
+/ubuntu/rgb-lighting/OpenRGB.json
+/ubuntu/rgb-lighting/*.orp
+/ubuntu/rgb-lighting/*.ors
+/ubuntu/android-share/device
+/ubuntu/**/*.log

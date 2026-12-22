@@ -6,10 +6,12 @@ Reproducible components for a personal workstation. The PhoneBox setup turns a s
 
 Thank you to the creator and contributors of **PhoneBox** for the Android app, desktop agent, editor and widget system. This repository supplies the layouts, artwork, action handlers and setup instructions. Each operating system has its own setup version and test record. [Original PhoneBox project](https://github.com/ersinkoc/phonebox)
 
-The [MIT license](LICENSE) covers this project’s original scripts, layouts and documentation except for the [Workspace Islands adaptation](ubuntu/workspace-islands/LICENSE), which uses GPL-2.0-or-later. Third-party product names and logos, including the icons shown in the preview, belong to their respective owners. PhoneBox has its own [upstream license](https://github.com/ersinkoc/phonebox/blob/v0.9.32/LICENSE).
+The [MIT license](LICENSE) covers this project’s original scripts, layouts and documentation except for [Workspace Islands](ubuntu/workspace-islands/LICENSE) and the [secondary desktop layout](ubuntu/desktop-layout/LICENSE), which use GPL-2.0-or-later. Third-party product names and logos, including the icons shown in the preview, belong to their respective owners. PhoneBox has its own [upstream license](https://github.com/ersinkoc/phonebox/blob/v0.9.32/LICENSE).
 
 | Setup | Status |
 | --- | --- |
+| [Restore Ubuntu](ubuntu/README.md) | Installation order and checks for GNOME, audio, lighting and Android. |
+| [Secondary desktop layout](ubuntu/desktop-layout/) | Move the panel, place apps by workspace and switch from Ubuntu Dock or PhoneBox. |
 | [Audio profiles](audio/README.md) | HD 599 SE, SADA V-196 and SoloCast on [Ubuntu](audio/ubuntu/README.md) and [Windows](audio/windows/README.md). Both support device-specific EQ, output switching and an optional PhoneBox button. |
 | [Setup for Linux](phonebox/linux/README.md) | Linux 1.4 adds [SkyDimo on GNOME Wayland](phonebox/linux/skydimo/README.md) with screen sync and two music modes. Three pages, 25 actions and Russian labels. |
 | [Windows desktop session](windows/desktop-layout/README.md) | Restore window positions and start optional PhoneBox, Wallpaper Atlas and Skydimo helpers from one sign-in task. Includes a Telegram and Spotify layout. |
@@ -21,7 +23,7 @@ The [MIT license](LICENSE) covers this project’s original scripts, layouts and
 
 ## Install
 
-For the standalone Ubuntu tools, follow the [Workspace Islands](ubuntu/workspace-islands/README.md#install), [break timer](ubuntu/break-panel/README.md#install) or [Android Mouse](ubuntu/android-mouse/README.md#install) instructions. The steps below install the PhoneBox panel.
+For a fresh Ubuntu desktop, start with the [Ubuntu restoration guide](ubuntu/README.md#install). The steps below install the PhoneBox panel.
 
 1. **Connect the phone.** If it already displays a panel from your Ubuntu PhoneBox 0.9.32 agent, continue with step 2. For a new setup, enable USB debugging on Android, connect a USB data cable and authorize the PC on the phone. Download the official `setup.sh` and run `bash ./setup.sh --version 0.9.32` from its download directory as your regular user. Choose to install the Android app and start the agent at login. Open `http://127.0.0.1:8765` on the PC. [PhoneBox 0.9.32 installer](https://raw.githubusercontent.com/ersinkoc/phonebox/v0.9.32/setup.sh) · [Upstream setup guide, including Wi-Fi pairing](https://github.com/ersinkoc/phonebox/blob/v0.9.32/docs/SETUP.md)
 

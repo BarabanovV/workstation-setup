@@ -1,0 +1,30 @@
+{
+  "connector": null,
+  "movePanel": true,
+  "apps": {
+    "telegram": {
+      "ids": ["org.telegram.desktop.desktop", "telegram-desktop_telegram-desktop.desktop"],
+      "classes": ["telegramdesktop", "telegram-desktop", "org.telegram.desktop", "telegram-desktop_telegram-desktop"],
+      "workspace": 1,
+      "position": "left"
+    },
+    "slack": {
+      "ids": ["slack.desktop", "slack_slack.desktop"],
+      "classes": ["slack"],
+      "workspace": 1,
+      "position": "right"
+    },
+    "spotify": {
+      "ids": ["spotify.desktop", "spotify_spotify.desktop"],
+      "classes": ["spotify"],
+      "workspace": 2,
+      "position": "maximized"
+    },
+    "youtube": {
+      "ids": ["chrome-www.youtube.com__-Default.desktop"],
+      "classes": ["chrome-www.youtube.com__-default"],
+      "workspace": 3,
+      "position": "maximized"
+    }
+  }
+}
