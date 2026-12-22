@@ -15,11 +15,12 @@ The [MIT license](LICENSE) covers this project’s original scripts, layouts and
 | [Windows desktop session](windows/desktop-layout/README.md) | Restore window positions and start optional PhoneBox, Wallpaper Atlas and Skydimo helpers from one sign-in task. Includes a Telegram and Spotify layout. |
 | [Setup for Windows](phonebox/windows/README.md) | Windows 1.3.0 speeds up SkyDima switching, adds microphone status in the tray and finds Chrome across virtual desktops. |
 | [Microphone button for Ubuntu](phonebox/linux/examples/microphone/README.md) | A single-page example that also reflects changes made on the PC. |
+| [Перерывы · GNOME break timer](ubuntu/break-panel/README.md) | GNOME Shell 50 extension with a full movement countdown on the secondary display, eye breaks and timed pauses. Russian interface. |
 | [Android mouse from Ubuntu](ubuntu/android-mouse/README.md) | Experimental: bottom-right entry to Android, top-edge/Escape return. Bounded live input and release checks passed; the owner accepted the core handoff. Fine-motion tuning and fresh-login acceptance remain separate checks. |
 
 ## Install
 
-For the independent mouse handoff, follow [Android Mouse installation](ubuntu/android-mouse/README.md#install). The steps below install the PhoneBox panel.
+For the standalone Ubuntu tools, follow the [break timer](ubuntu/break-panel/README.md#install) or [Android Mouse](ubuntu/android-mouse/README.md#install) instructions. The steps below install the PhoneBox panel.
 
 1. **Connect the phone.** If it already displays a panel from your Ubuntu PhoneBox 0.9.32 agent, continue with step 2. For a new setup, enable USB debugging on Android, connect a USB data cable and authorize the PC on the phone. Download the official `setup.sh` and run `bash ./setup.sh --version 0.9.32` from its download directory as your regular user. Choose to install the Android app and start the agent at login. Open `http://127.0.0.1:8765` on the PC. [PhoneBox 0.9.32 installer](https://raw.githubusercontent.com/ersinkoc/phonebox/v0.9.32/setup.sh) · [Upstream setup guide, including Wi-Fi pairing](https://github.com/ersinkoc/phonebox/blob/v0.9.32/docs/SETUP.md)
 

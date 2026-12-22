@@ -1,0 +1,6 @@
+<schemalist><schema id="org.gnome.shell.extensions.break-panel" path="/org/gnome/shell/extensions/break-panel/">
+<key name="pause-until" type="d"><default>0.0</default></key>
+<key name="restore-breaks" type="as"><default>[]</default></key>
+<key name="first-run-test" type="b"><default>true</default></key>
+<key name="test-request" type="i"><default>0</default></key>
+</schema></schemalist>

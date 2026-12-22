@@ -1,0 +1,1 @@
+{"uuid":"break-panel@local","name":"Таймер перерыва","description":"Крупный таймер перерывов GNOME и временная пауза напоминаний.","shell-version":["50"],"settings-schema":"org.gnome.shell.extensions.break-panel","version":1}
