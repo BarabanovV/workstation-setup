@@ -31,7 +31,7 @@ Use [Start-Desktop-Session.ahk](Start-Desktop-Session.ahk) to start the layout a
 ### Configure
 
 1. Keep this folder in a permanent location. Install AutoHotkey v2 and review both INI files before running anything. The default [Desktop-Session.ini](Desktop-Session.ini) enables only the [window layout](Desktop-Layout.ini) described above.
-2. Set `Layout=0` to skip window restoration. With `Layout=1`, placing [Ubuntu-Desktops.ahk](https://github.com/BarabanovV/ubuntu-desktops-ahk) alongside the layout script also enables the desktop switcher.
+2. Set `Layout=0` to skip window restoration. With `Layout=1`, you can also enable the [desktop switcher](https://github.com/BarabanovV/ubuntu-desktops-ahk#get-started). Copy both `Ubuntu-Desktops.ahk` and `Atlas-Workspace-Wallpaper.ahk` next to `Restore-Desktop-Apps.ahk`. Keep both files together when updating, even if you don't use Wallpaper Atlas. The switcher includes the second file at startup.
 3. For [PhoneBox](../../phonebox/windows/README.md), uncomment the relevant lines in `[PhoneBox]`. Point `Agent` and `Mouse` to your own shortcuts. For microphone status, set `Microphone` to the installed `panel_mic.py` and `Python` to its Python interpreter. If omitted, the interpreter defaults to the target of the Mouse shortcut. The agent must respond on `127.0.0.1:8765` within 60 seconds.
 4. To start the desktop version of Wallpaper Atlas early, set `WallpaperAtlas=1`. This uses its enabled per-user Windows Run entry. Atlas handles the later regular launch with its single-instance check.
 5. Under `[Shortcuts]`, add one `Label=path` per program. For example, copy your Skydimo screen shortcut to a `Shortcuts` subfolder and set `Skydimo=Shortcuts\Skydimo-screen.lnk`. Use a shortcut for commands with arguments. Paths can be relative to this folder or use Windows environment variables such as `%LOCALAPPDATA%`. Save non-ASCII INI files as UTF-16 LE with a BOM.
@@ -75,4 +75,4 @@ In **Task Scheduler → Create Task**, choose your own account, **Run only when 
 | Arguments | Full path to `Restore-Desktop-Apps.ahk` in double quotes, followed by a space and `--login` |
 | Start in | Folder containing the script and INI file |
 
-With `--login`, the script also starts [Ubuntu-Desktops.ahk](https://github.com/BarabanovV/ubuntu-desktops-ahk) if you put it in the same folder. Run the task once to check the result, then move duplicate script shortcuts out of `shell:startup`. To undo automatic launch, disable the task and restore any previous shortcuts.
+With `--login`, the script also starts `Ubuntu-Desktops.ahk` if present. Install both switcher files as described in [Configure](#configure). Run the task once to check the result, then move duplicate script shortcuts out of `shell:startup`. To undo automatic launch, disable the task and restore any previous shortcuts.
